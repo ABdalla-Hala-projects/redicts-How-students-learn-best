@@ -12,7 +12,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow import keras
 
-st.set_page_config(page_title="Study Smarter test", page_icon="🎓", layout="centered")
+st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="wide")
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
@@ -44,13 +44,18 @@ BACKGROUND_CSS = """
     background-position: center;
     background-attachment: fixed;
 }
+header[data-testid="stHeader"] {
+    background: transparent;
+}
 .block-container {
-    background: rgba(8, 20, 45, 0.88);
-    border-radius: 18px;
-    padding: 2.5rem 2.5rem 2rem 2.5rem;
-    margin-top: 2rem;
-    margin-bottom: 2rem;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+    max-width: 100% !important;
+    width: 100%;
+    background: rgba(8, 20, 45, 0.82);
+    padding: 2.5rem 4rem 3rem 4rem;
+    margin: 0;
+    min-height: 100vh;
+    box-sizing: border-box;
+    backdrop-filter: blur(6px);
 }
 h1, h2, h3, h4, p, label, li, .stMarkdown, .stCaption,
 [data-testid="stMetricLabel"], [data-testid="stMetricValue"],
@@ -62,9 +67,13 @@ h1, h2, h3, h4, p, label, li, .stMarkdown, .stCaption,
     border: none;
     color: #ffffff;
     font-weight: 600;
+    padding: 0.6rem 2rem;
 }
 .stButton > button[kind="primary"]:hover {
     background: #ff8a4c;
+}
+@media (max-width: 700px) {
+    .block-container { padding: 1.5rem 1rem; }
 }
 </style>
 """
