@@ -4,6 +4,8 @@ import pandas as pd
 import joblib
 import time
 import base64
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
@@ -13,6 +15,11 @@ st.set_page_config(page_title="Study Smarter test", page_icon="🎓", layout="ce
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
+
+TZ = ZoneInfo("Asia/Amman")
+
+def now_str():
+    return datetime.now(TZ).strftime("%A, %d %B %Y, %H:%M")
 
 NUM = ["study_hours", "sleep_hours", "attendance", "prev_gpa", "distraction"]
 METHODS = ["practice_tests", "flashcards", "group_study", "reading_notes", "video_lectures"]
@@ -201,6 +208,7 @@ set_background("background.jpg")
 
 st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
 st.write(SUBTITLE)
+st.caption("🗓️ Current date and time: " + now_str())
 
 col1, col2 = st.columns(2)
 with col1:
@@ -212,6 +220,7 @@ with col2:
     distraction = st.slider("Distraction level (0 = none, 10 = very high)", 0, 10, 5)
 
 if st.button("Recommend a study method", type="primary"):
+    generated_at = now_str()
     student = {
         "study_hours": study_hours,
         "sleep_hours": sleep_hours,
@@ -255,6 +264,7 @@ if st.button("Recommend a study method", type="primary"):
     m1, m2 = st.columns(2)
     m1.metric("Best predicted marks", f"{best_mark:.1f}")
     m2.metric("Gap between best and worst method", f"{gap:.1f} marks")
+    st.caption("Recommendation generated on " + generated_at)
 
     label, icon, level_text = performance_level(best_mark)
     st.success(icon + " **" + label + ".** Recommended method: **" + best["Study method"] + "**")
