@@ -77,6 +77,44 @@ HOW_IT_WORKS = [
     "Come back later and compare your results in Study history.",
 ]
 
+LOBBY_BG = "lobby_bg.jpg"
+
+LOBBY_ICONS = ["🧠", "📈", "📉", "🗓️", "⏱️", "✅"]
+
+LOBBY_CSS = """
+<style>
+.block-container { background: rgba(8, 20, 45, 0.45) !important; }
+.lobby-title { font-size: 48px; font-weight: 800; color: #ffffff; margin: 0 0 6px 0; }
+.lobby-sub { color: #e6ecf5; font-size: 17px; margin: 0 0 22px 0; }
+.lobby-section { font-size: 28px; font-weight: 700; color: #ffffff; margin: 26px 0 14px 0; }
+.lobby-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 10px; }
+.lobby-card {
+    background: rgba(15, 35, 68, 0.55);
+    backdrop-filter: blur(10px);
+    border: 1px solid #3b82f6;
+    border-radius: 14px;
+    padding: 18px 20px;
+    min-height: 130px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.lobby-card.orange { border-color: #ff7a1a; }
+.lobby-head { display: flex; justify-content: space-between; align-items: center; }
+.lobby-name { font-size: 18px; font-weight: 700; color: #ffffff; }
+.lobby-icon { font-size: 26px; }
+.lobby-text { color: #d7e0ee; font-size: 14px; line-height: 1.5; margin-top: 10px; }
+.lobby-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
+.lobby-steps { display: flex; flex-direction: column; gap: 12px; margin-bottom: 10px; }
+.lobby-step { display: flex; align-items: center; gap: 12px; color: #ffffff; font-size: 16px; }
+.lobby-num {
+    width: 34px; height: 34px; border-radius: 50%; border: 2px solid #ff7a1a;
+    display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;
+}
+.lobby-num.blue { border-color: #3b82f6; }
+@media (max-width: 900px) { .lobby-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .lobby-grid { grid-template-columns: 1fr; } }
+</style>
+"""
+
 BACKGROUND_CSS = """
 <style>
 .stApp {
@@ -200,35 +238,47 @@ def render_sidebar_features():
 def go_to_app():
     st.session_state.nav = "Study app"
 
-def render_about():
-    st.markdown("### About Study Smarter")
-    st.write("Study Smarter helps students find the study method most likely to work for them, based on their habits.")
-    cols = st.columns(3)
-    for i, (title, text) in enumerate(APP_INFO):
-        with cols[i % 3]:
-            with st.container(border=True):
-                st.markdown("**🔹 " + title + "**")
-                st.write(text)
-
-    st.markdown("### How it works")
-    for n, step in enumerate(HOW_IT_WORKS, 1):
-        st.markdown(f"{n}. {step}")
-
 def render_lobby():
-    st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
-    st.write(SUBTITLE)
+    st.markdown(LOBBY_CSS, unsafe_allow_html=True)
+    st.markdown('<div class="lobby-title">About Study Smarter</div>', unsafe_allow_html=True)
+    st.markdown('<div class="lobby-sub">' + SUBTITLE + "</div>", unsafe_allow_html=True)
 
     st.button("Open Study Smarter", type="primary", on_click=go_to_app)
 
-    render_about()
+    html = '<div class="lobby-section">Features</div><div class="lobby-grid">'
+    for i, (title, text) in enumerate(APP_INFO):
+        color = "orange" if i == 0 else "blue"
+        dot = "#ff7a1a" if i == 0 else "#3b82f6"
+        html += (
+            '<div class="lobby-card ' + color + '">'
+            '<div class="lobby-head">'
+            '<div class="lobby-name"><span class="lobby-dot" style="background:' + dot + '"></span>' + title + "</div>"
+            '<div class="lobby-icon">' + LOBBY_ICONS[i] + "</div>"
+            "</div>"
+            '<div class="lobby-text">' + text + "</div>"
+            "</div>"
+        )
+    html += "</div>"
+    st.markdown(html, unsafe_allow_html=True)
 
-    st.markdown("### What's coming next")
-    cols = st.columns(3)
+    html = '<div class="lobby-section">How it works</div><div class="lobby-steps">'
+    for n, step in enumerate(HOW_IT_WORKS, 1):
+        circle = "lobby-num" if n % 2 else "lobby-num blue"
+        html += '<div class="lobby-step"><div class="' + circle + '">' + str(n) + "</div>" + step + "</div>"
+    html += "</div>"
+    st.markdown(html, unsafe_allow_html=True)
+
+    html = '<div class="lobby-section">What\'s coming next</div><div class="lobby-grid">'
     for i, (title, text) in enumerate(ROADMAP_NEXT):
-        with cols[i % 3]:
-            with st.container(border=True):
-                st.markdown("**🟠 " + title + "**")
-                st.write(text)
+        dot = "#ff7a1a" if i % 2 == 0 else "#3b82f6"
+        html += (
+            '<div class="lobby-card">'
+            '<div class="lobby-name"><span class="lobby-dot" style="background:' + dot + '"></span>' + title + "</div>"
+            '<div class="lobby-text">' + text + "</div>"
+            "</div>"
+        )
+    html += "</div>"
+    st.markdown(html, unsafe_allow_html=True)
 
     st.caption("This is a prototype trained on synthetic data. It shows patterns, not guaranteed results.")
 
@@ -423,8 +473,6 @@ def get_model_metrics():
     }
 
 # ---------- Page setup ----------
-set_background("background.jpg")
-
 # Default page is the Lobby every time the app opens
 if "nav" not in st.session_state:
     st.session_state.nav = "Lobby"
@@ -438,6 +486,11 @@ with st.sidebar:
     st.markdown("### 🕒 Clock")
     st.toggle("Show clock", value=True, key="show_clock")
     st.selectbox("Clock time zone", list(CLOCK_ZONES.keys()), key="clock_zone")
+
+if st.session_state.nav == "Lobby":
+    set_background(LOBBY_BG)
+else:
+    set_background("background.jpg")
 
 sidebar_clock(clock_slot)
 render_sidebar_features()
