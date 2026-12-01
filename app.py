@@ -213,17 +213,17 @@ def set_background(image_file):
     st.markdown(BACKGROUND_CSS.replace("__BG_DATA__", data), unsafe_allow_html=True)
 
 @st.fragment(run_every="1s")
-def sidebar_clock(slot):
-    if not st.session_state.get("show_clock", True):
-        slot.empty()
-        return
-    zone_label = st.session_state.get("clock_zone", "Amman (Jordan)")
-    now = datetime.now(ZoneInfo(CLOCK_ZONES[zone_label]))
-    slot.markdown(
-        '<div class="clock-pill">🗓️ ' + now.strftime("%A, %d %B %Y") + "<br>"
-        + "🕒 " + now.strftime("%H:%M:%S") + " (" + zone_label + ")</div>",
-        unsafe_allow_html=True,
-    )
+def sidebar_clock():
+    with st.sidebar:
+        if not st.session_state.get("show_clock", True):
+            return
+        zone_label = st.session_state.get("clock_zone", "Amman (Jordan)")
+        now = datetime.now(ZoneInfo(CLOCK_ZONES[zone_label]))
+        st.markdown(
+            '<div class="clock-pill">🗓️ ' + now.strftime("%A, %d %B %Y") + "<br>"
+            + "🕒 " + now.strftime("%H:%M:%S") + " (" + zone_label + ")</div>",
+            unsafe_allow_html=True,
+        )
 
 def render_sidebar_features():
     with st.sidebar:
@@ -477,8 +477,6 @@ def get_model_metrics():
 if "nav" not in st.session_state:
     st.session_state.nav = "Lobby"
 
-clock_slot = st.sidebar.empty()
-
 with st.sidebar:
     st.markdown("## 🎓 Menu")
     st.radio("Go to", ["Lobby", "Study app"], key="nav")
@@ -492,7 +490,7 @@ if st.session_state.nav == "Lobby":
 else:
     set_background("background.jpg")
 
-sidebar_clock(clock_slot)
+sidebar_clock()
 render_sidebar_features()
 
 # ---------- Lobby ----------
