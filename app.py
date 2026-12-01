@@ -12,7 +12,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow import keras
 
-st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="Study Smarter test ", page_icon="🎓", layout="wide")
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
@@ -117,22 +117,6 @@ h1, h2, h3, h4, p, label, li, .stMarkdown, .stCaption,
 </style>
 """
 
-LOBBY_CSS = (
-    "<style>"
-    ".rm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 8px; margin-bottom: 18px; }"
-    ".rm-card { background: #0f2344; border: 1px solid #ffffff22; border-radius: 14px; padding: 18px 16px; }"
-    ".rm-card.live { border-color: #2ecc71; }"
-    ".rm-card.planned { border-color: #ff6b1a; }"
-    ".rm-badge { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 3px 9px; border-radius: 999px; margin-bottom: 10px; }"
-    ".rm-badge.live { background: #2ecc7133; color: #7dffb0; }"
-    ".rm-badge.planned { background: #ff6b1a33; color: #ffa54d; }"
-    ".rm-title { color: #ffffff; font-size: 17px; font-weight: 700; margin-bottom: 6px; }"
-    ".rm-text { color: #cfd8e6; font-size: 14px; line-height: 1.5; }"
-    "@media (max-width: 900px) { .rm-grid { grid-template-columns: repeat(2, 1fr); } }"
-    "@media (max-width: 600px) { .rm-grid { grid-template-columns: 1fr; } }"
-    "</style>"
-)
-
 CARD_CSS = (
     "<style>"
     "@keyframes pulse { 0% { opacity: 0.45; } 50% { opacity: 1; } 100% { opacity: 0.45; } }"
@@ -186,19 +170,6 @@ def sidebar_clock():
         unsafe_allow_html=True,
     )
 
-def roadmap_cards(items, kind):
-    badge = "Live now" if kind == "live" else "Planned"
-    html = '<div class="rm-grid">'
-    for title, text in items:
-        html += (
-            '<div class="rm-card ' + kind + '">'
-            '<div class="rm-badge ' + kind + '">' + badge + "</div>"
-            '<div class="rm-title">' + title + "</div>"
-            '<div class="rm-text">' + text + "</div>"
-            "</div>"
-        )
-    return html + "</div>"
-
 def render_sidebar_features():
     with st.sidebar:
         with st.expander("✨ Features", expanded=False):
@@ -213,17 +184,18 @@ def go_to_app():
     st.session_state.nav = "Study app"
 
 def render_lobby():
-    st.markdown(LOBBY_CSS, unsafe_allow_html=True)
     st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
     st.write(SUBTITLE)
 
     st.button("Open Study Smarter", type="primary", on_click=go_to_app)
 
-    st.markdown("### What's live")
-    st.markdown(roadmap_cards(ROADMAP_LIVE, "live"), unsafe_allow_html=True)
-
     st.markdown("### What's coming next")
-    st.markdown(roadmap_cards(ROADMAP_NEXT, "planned"), unsafe_allow_html=True)
+    cols = st.columns(3)
+    for i, (title, text) in enumerate(ROADMAP_NEXT):
+        with cols[i % 3]:
+            with st.container(border=True):
+                st.markdown("**🟠 " + title + "**")
+                st.write(text)
 
     st.caption("This is a prototype trained on synthetic data. It shows patterns, not guaranteed results.")
 
