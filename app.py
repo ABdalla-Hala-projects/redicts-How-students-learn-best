@@ -9,7 +9,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow import keras
 
-st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="centered")
+st.set_page_config(page_title="Study Smarter test", page_icon="🎓", layout="centered")
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
