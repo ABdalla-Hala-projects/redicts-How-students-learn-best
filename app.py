@@ -1,10 +1,12 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import numpy as np
 import pandas as pd
 import joblib
 import time
 import base64
 import math
+import json
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -35,6 +37,23 @@ METHOD_ADVICE = {
     "reading_notes": "Rewrite your notes as summaries in your own words, then check them against the source. Re-reading alone is weak.",
     "video_lectures": "Pause videos often and try the problems yourself before watching the solution. Watching without practicing rarely raises marks.",
 }
+
+ROADMAP_LIVE = [
+    ("Method predictions", "Compare five study methods with a trained neural network model."),
+    ("Exam countdown", "Days left and advice that changes as the exam gets closer."),
+    ("Weekly study plan", "A 7-day schedule built from your study hours and distraction level."),
+    ("Saved history", "Every recommendation is stored with its timestamp and shown as a chart."),
+    ("Student profiles", "Each student keeps their own history and progress chart."),
+]
+
+ROADMAP_NEXT = [
+    ("Study timer", "A built-in Pomodoro timer that logs your study sessions."),
+    ("Progress report", "Download your history as a PDF or Excel file."),
+    ("Exam reminders", "Get reminded of study milestones as your exam approaches."),
+    ("Permanent storage", "Save history to a database so it survives app restarts."),
+    ("Teacher view", "See class-level results at a glance."),
+    ("Mobile layout", "A layout tuned for phones and small screens."),
+]
 
 BACKGROUND_CSS = """
 <style>
@@ -78,6 +97,22 @@ h1, h2, h3, h4, p, label, li, .stMarkdown, .stCaption,
 </style>
 """
 
+LOBBY_CSS = (
+    "<style>"
+    ".rm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 8px; margin-bottom: 18px; }"
+    ".rm-card { background: #0f2344; border: 1px solid #ffffff22; border-radius: 14px; padding: 18px 16px; }"
+    ".rm-card.live { border-color: #2ecc71; }"
+    ".rm-card.planned { border-color: #ff6b1a; }"
+    ".rm-badge { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 3px 9px; border-radius: 999px; margin-bottom: 10px; }"
+    ".rm-badge.live { background: #2ecc7133; color: #7dffb0; }"
+    ".rm-badge.planned { background: #ff6b1a33; color: #ffa54d; }"
+    ".rm-title { color: #ffffff; font-size: 17px; font-weight: 700; margin-bottom: 6px; }"
+    ".rm-text { color: #cfd8e6; font-size: 14px; line-height: 1.5; }"
+    "@media (max-width: 900px) { .rm-grid { grid-template-columns: repeat(2, 1fr); } }"
+    "@media (max-width: 600px) { .rm-grid { grid-template-columns: 1fr; } }"
+    "</style>"
+)
+
 CARD_CSS = (
     "<style>"
     "@keyframes pulse { 0% { opacity: 0.45; } 50% { opacity: 1; } 100% { opacity: 0.45; } }"
@@ -107,6 +142,44 @@ EVAL_CSS = (
     "</style>"
 )
 
+# Runs in the browser. Shows a live clock pill at the top right once the user scrolls down.
+CLOCK_JS = """
+(function () {
+  const doc = window.parent.document;
+  if (doc.getElementById('ss-clock')) return;
+  const el = doc.createElement('div');
+  el.id = 'ss-clock';
+  el.style.cssText = 'position:fixed;top:14px;right:24px;z-index:999999;background:rgba(8,20,45,0.95);color:#ffffff;padding:8px 16px;border-radius:999px;border:1px solid #ff6b1a;font:600 14px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,0.4);opacity:0;transform:translateY(-12px);transition:opacity 0.3s, transform 0.3s;pointer-events:none;';
+  doc.body.appendChild(el);
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Amman', weekday: 'long', day: '2-digit', month: 'long',
+    year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  });
+  const tick = function () { el.textContent = '🗓️ ' + fmt.format(new Date()); };
+  tick();
+  setInterval(tick, 1000);
+  const onScroll = function (e) {
+    const t = e.target;
+    const elY = (t && t.scrollTop) ? t.scrollTop : 0;
+    const winY = doc.defaultView.scrollY || 0;
+    const show = Math.max(elY, winY) > 120;
+    el.style.opacity = show ? '1' : '0';
+    el.style.transform = show ? 'translateY(0)' : 'translateY(-12px)';
+  };
+  doc.addEventListener('scroll', onScroll, true);
+})();
+"""
+
+def inject_clock():
+    components.html(
+        "<script>"
+        "const s = window.parent.document.createElement('script');"
+        "s.textContent = " + json.dumps(CLOCK_JS) + ";"
+        "window.parent.document.head.appendChild(s);"
+        "</script>",
+        height=0,
+    )
+
 def now_str():
     return datetime.now(TZ).strftime("%A, %d %B %Y, %H:%M:%S")
 
@@ -118,6 +191,36 @@ def set_background(image_file):
         return
     data = base64.b64encode(Path(image_file).read_bytes()).decode()
     st.markdown(BACKGROUND_CSS.replace("__BG_DATA__", data), unsafe_allow_html=True)
+
+def roadmap_cards(items, kind):
+    badge = "Live now" if kind == "live" else "Planned"
+    html = '<div class="rm-grid">'
+    for title, text in items:
+        html += (
+            '<div class="rm-card ' + kind + '">'
+            '<div class="rm-badge ' + kind + '">' + badge + "</div>"
+            '<div class="rm-title">' + title + "</div>"
+            '<div class="rm-text">' + text + "</div>"
+            "</div>"
+        )
+    return html + "</div>"
+
+def render_lobby():
+    st.markdown(LOBBY_CSS, unsafe_allow_html=True)
+    st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
+    st.write(SUBTITLE)
+
+    if st.button("Open Study Smarter", type="primary"):
+        st.session_state.page = "app"
+        st.rerun()
+
+    st.markdown("### What's live")
+    st.markdown(roadmap_cards(ROADMAP_LIVE, "live"), unsafe_allow_html=True)
+
+    st.markdown("### What's coming next")
+    st.markdown(roadmap_cards(ROADMAP_NEXT, "planned"), unsafe_allow_html=True)
+
+    st.caption("This is a prototype trained on synthetic data. It shows patterns, not guaranteed results.")
 
 def render_cards(names, scores, states, stage_text, pct):
     # states: 0 waiting, 1 scanning, 2 revealed, 3 best
@@ -309,16 +412,27 @@ def get_model_metrics():
         "y_pred": y_pred,
     }
 
-@st.fragment(run_every="1s")
-def live_clock():
-    st.caption("🗓️ Current date and time: " + now_str())
-
+# ---------- Page setup ----------
 set_background("background.jpg")
+inject_clock()
 
+if "page" not in st.session_state:
+    st.session_state.page = "lobby"
+
+# ---------- Lobby ----------
+if st.session_state.page == "lobby":
+    render_lobby()
+    st.stop()
+
+# ---------- Study app ----------
 st.markdown(CARD_CSS, unsafe_allow_html=True)
+
+if st.button("← Back to lobby"):
+    st.session_state.page = "lobby"
+    st.rerun()
+
 st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
 st.write(SUBTITLE)
-live_clock()
 
 student_name = st.text_input("Student name", value="Student 1").strip() or "Student"
 
