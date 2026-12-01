@@ -4,7 +4,8 @@ import pandas as pd
 import joblib
 import time
 import base64
-from datetime import datetime
+import math
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
 from sklearn.model_selection import train_test_split
@@ -17,9 +18,12 @@ TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
 
 TZ = ZoneInfo("Asia/Amman")
-
-def now_str():
-    return datetime.now(TZ).strftime("%A, %d %B %Y, %H:%M")
+HISTORY_FILE = "history.csv"
+HISTORY_COLS = [
+    "timestamp", "student", "study_hours", "sleep_hours", "attendance", "prev_gpa",
+    "distraction", "best_method", "best_mark", "worst_method", "worst_mark",
+    "exam_date", "days_to_exam",
+]
 
 NUM = ["study_hours", "sleep_hours", "attendance", "prev_gpa", "distraction"]
 METHODS = ["practice_tests", "flashcards", "group_study", "reading_notes", "video_lectures"]
@@ -94,6 +98,12 @@ EVAL_CSS = (
     "</style>"
 )
 
+def now_str():
+    return datetime.now(TZ).strftime("%A, %d %B %Y, %H:%M:%S")
+
+def today_local():
+    return datetime.now(TZ).date()
+
 def set_background(image_file):
     if not Path(image_file).exists():
         return
@@ -137,6 +147,23 @@ def performance_level(mark):
         return "Good", "👍", "There's clear room to improve. Switching to the recommended method can close part of the gap."
     else:
         return "Needs work", "💪", "The predicted marks are low. Combine the recommended method with the habit changes below, and ask a teacher or classmate for help with difficult topics."
+
+def exam_advice(days, best_key):
+    if days < 0:
+        return "Your exam date has passed. Set a new date to plan for your next exam."
+    if days == 0:
+        return "Your exam is today. Do light review only and get a good night's sleep."
+    if days <= 7:
+        text = ("Final week: do practice tests every day, then short reviews of the topics you got wrong. "
+                "Sleep matters more than extra hours now.")
+    elif days <= 21:
+        text = ("Mid-stage: alternate practice tests and reading notes. "
+                "Spend more time on the topics you find hardest.")
+    else:
+        text = ("Early stage: build a steady routine with your recommended method and cover the full syllabus once.")
+    if days <= 14 and best_key != "practice_tests":
+        text += " Add one practice test session each week alongside your recommended method."
+    return text
 
 @st.cache_resource
 def load_files():
@@ -189,6 +216,75 @@ def predictive_tips(student):
     gains.sort(key=lambda g: g[3], reverse=True)
     return [g for g in gains if g[3] >= 0.5]
 
+def build_weekly_plan(student, results, days_to_exam):
+    best_key = results.iloc[0]["key"]
+    second_key = results.iloc[1]["key"]
+    names = dict(zip(results["key"], results["Study method"]))
+    start = today_local()
+    study_days = 6
+    daily_min = student["study_hours"] * 60 / study_days
+    max_session = 45 if student["distraction"] >= 7 else 90
+
+    if student["sleep_hours"] < 7:
+        tip_sleep = "Stop studying 1 hour before bed. Your sleep is under 7 hours."
+    else:
+        tip_sleep = None
+
+    rows = []
+    for i in range(7):
+        day = start + timedelta(days=i)
+        date_label = day.strftime("%a %d %b")
+        if i == 6:
+            rows.append({
+                "Date": date_label,
+                "Focus method": "Rest / light review",
+                "Planned study": "0 min",
+                "Sessions": "-",
+                "Tip": "Rest and skim your notes lightly.",
+            })
+            continue
+
+        method_key = best_key if i % 2 == 0 else second_key
+        if days_to_exam is not None and 0 <= days_to_exam <= 14 and i % 3 == 2:
+            method_key = "practice_tests"
+
+        minutes = round(daily_min)
+        sessions = max(1, math.ceil(minutes / max_session))
+        per_session = round(minutes / sessions)
+
+        if tip_sleep:
+            tip = tip_sleep
+        elif student["distraction"] >= 7:
+            tip = "Put your phone in another room and study in short blocks."
+        else:
+            tip = "Take a 10-minute break after each session."
+
+        rows.append({
+            "Date": date_label,
+            "Focus method": names[method_key],
+            "Planned study": f"{minutes} min",
+            "Sessions": f"{sessions} × {per_session} min",
+            "Tip": tip,
+        })
+    return pd.DataFrame(rows)
+
+def save_history(row):
+    df_new = pd.DataFrame([row], columns=HISTORY_COLS)
+    if Path(HISTORY_FILE).exists():
+        df_new.to_csv(HISTORY_FILE, mode="a", header=False, index=False)
+    else:
+        df_new.to_csv(HISTORY_FILE, index=False)
+
+def load_history():
+    if not Path(HISTORY_FILE).exists():
+        return pd.DataFrame(columns=HISTORY_COLS)
+    return pd.read_csv(HISTORY_FILE)
+
+def delete_student_history(student_name):
+    df = load_history()
+    df = df[df["student"] != student_name]
+    df.to_csv(HISTORY_FILE, index=False)
+
 @st.cache_data
 def get_model_metrics():
     df_all = pd.read_csv("students.csv")
@@ -204,11 +300,18 @@ def get_model_metrics():
         "y_pred": y_pred,
     }
 
+@st.fragment(run_every="1s")
+def live_clock():
+    st.caption("🗓️ Current date and time: " + now_str())
+
 set_background("background.jpg")
 
+st.markdown(CARD_CSS, unsafe_allow_html=True)
 st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
 st.write(SUBTITLE)
-st.caption("🗓️ Current date and time: " + now_str())
+live_clock()
+
+student_name = st.text_input("Student name", value="Student 1").strip() or "Student"
 
 col1, col2 = st.columns(2)
 with col1:
@@ -218,6 +321,16 @@ with col1:
 with col2:
     prev_gpa = st.slider("Previous GPA", 1.5, 4.0, 3.0, 0.1)
     distraction = st.slider("Distraction level (0 = none, 10 = very high)", 0, 10, 5)
+
+exam_date = st.date_input("Exam date", value=today_local() + timedelta(days=30))
+days_to_exam = (exam_date - today_local()).days
+
+if days_to_exam < 0:
+    st.caption("Your exam date has passed.")
+elif days_to_exam == 0:
+    st.caption("Your exam is today.")
+else:
+    st.caption(f"{days_to_exam} days until your exam.")
 
 if st.button("Recommend a study method", type="primary"):
     generated_at = now_str()
@@ -259,12 +372,13 @@ if st.button("Recommend a study method", type="primary"):
     best = results.iloc[0]
     worst = results.iloc[-1]
     best_mark = float(best["Predicted marks"])
-    gap = round(best_mark - float(worst["Predicted marks"]), 1)
+    worst_mark = float(worst["Predicted marks"])
+    gap = round(best_mark - worst_mark, 1)
 
     m1, m2 = st.columns(2)
     m1.metric("Best predicted marks", f"{best_mark:.1f}")
     m2.metric("Gap between best and worst method", f"{gap:.1f} marks")
-    st.caption("Recommendation generated on " + generated_at)
+    st.caption("Recommendation generated on " + generated_at + " for " + student_name)
 
     label, icon, level_text = performance_level(best_mark)
     st.success(icon + " **" + label + ".** Recommended method: **" + best["Study method"] + "**")
@@ -281,11 +395,18 @@ if st.button("Recommend a study method", type="primary"):
     else:
         st.write("Your inputs already sit near the model's best settings, so the biggest gain now comes from using the recommended method consistently.")
 
+    st.markdown("**Exam countdown advice:**")
+    st.info(exam_advice(days_to_exam, best["key"]))
+
     st.info("**How to use " + best["Study method"] + ":** " + METHOD_ADVICE[best["key"]])
     st.warning(
         "**Avoid relying on " + worst["Study method"] + " alone.** It has the lowest predicted marks, "
         + f"{gap:.1f} marks below your best method."
     )
+
+    st.markdown("**Your weekly study plan (starting today):**")
+    plan_df = build_weekly_plan(student, results, days_to_exam)
+    st.dataframe(plan_df, hide_index=True)
 
     if best_mark >= 80:
         st.balloons()
@@ -294,6 +415,51 @@ if st.button("Recommend a study method", type="primary"):
 
     st.bar_chart(results.set_index("Study method")["Predicted marks"])
     st.dataframe(results.drop(columns="key"), hide_index=True)
+
+    save_history({
+        "timestamp": generated_at,
+        "student": student_name,
+        "study_hours": study_hours,
+        "sleep_hours": sleep_hours,
+        "attendance": attendance,
+        "prev_gpa": prev_gpa,
+        "distraction": distraction,
+        "best_method": best["Study method"],
+        "best_mark": round(best_mark, 1),
+        "worst_method": worst["Study method"],
+        "worst_mark": round(worst_mark, 1),
+        "exam_date": exam_date.isoformat(),
+        "days_to_exam": days_to_exam,
+    })
+    st.success("Saved to history.")
+
+st.markdown("## Study history")
+
+history = load_history()
+existing = sorted(history["student"].dropna().unique().tolist()) if not history.empty else []
+if existing:
+    st.caption("Saved profiles: " + ", ".join(existing))
+
+student_history = history[history["student"] == student_name] if not history.empty else history
+
+if student_history.empty:
+    st.write("No saved recommendations yet for " + student_name + ". Click the button above to create the first one.")
+else:
+    st.markdown("**Predicted best marks over time:**")
+    chart_hist = student_history.set_index("timestamp")["best_mark"]
+    st.line_chart(chart_hist)
+
+    st.markdown("**All saved recommendations:**")
+    st.dataframe(
+        student_history[["timestamp", "best_method", "best_mark", "worst_method", "worst_mark",
+                         "study_hours", "sleep_hours", "distraction", "days_to_exam"]]
+        .iloc[::-1],
+        hide_index=True,
+    )
+
+    if st.button("Clear history for " + student_name):
+        delete_student_history(student_name)
+        st.rerun()
 
 st.markdown("## Model performance")
 
