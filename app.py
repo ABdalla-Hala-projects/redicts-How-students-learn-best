@@ -12,7 +12,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow import keras
 
-st.set_page_config(page_title="Study Smarter test ", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="wide")
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
@@ -59,6 +59,22 @@ ROADMAP_NEXT = [
     ("Permanent storage", "Save history to a database so it survives app restarts."),
     ("Teacher view", "See class-level results at a glance."),
     ("Mobile layout", "A layout tuned for phones and small screens."),
+]
+
+APP_INFO = [
+    ("Predicts your marks", "A trained neural network estimates your marks for five study methods."),
+    ("Recommends a method", "Shows the study method most likely to work for your habits."),
+    ("Shows what to change", "Tests habit changes such as more sleep or less distraction and shows the possible gain."),
+    ("Plans your week", "Builds a 7-day study schedule from your study hours and distraction level."),
+    ("Counts down to exams", "Shows the days left and adjusts the advice as the exam gets closer."),
+    ("Tracks progress", "Saves each recommendation with its timestamp so you can see how your results change."),
+]
+
+HOW_IT_WORKS = [
+    "Enter your study habits and exam date.",
+    "Click Recommend a study method.",
+    "Read your predicted marks, tips and weekly plan.",
+    "Come back later and compare your results in Study history.",
 ]
 
 BACKGROUND_CSS = """
@@ -159,14 +175,15 @@ def set_background(image_file):
     st.markdown(BACKGROUND_CSS.replace("__BG_DATA__", data), unsafe_allow_html=True)
 
 @st.fragment(run_every="1s")
-def sidebar_clock():
+def sidebar_clock(slot):
     if not st.session_state.get("show_clock", True):
+        slot.empty()
         return
-    tz_name = CLOCK_ZONES[st.session_state.get("clock_zone", "Amman (Jordan)")]
-    now = datetime.now(ZoneInfo(tz_name))
-    st.markdown(
+    zone_label = st.session_state.get("clock_zone", "Amman (Jordan)")
+    now = datetime.now(ZoneInfo(CLOCK_ZONES[zone_label]))
+    slot.markdown(
         '<div class="clock-pill">🗓️ ' + now.strftime("%A, %d %B %Y") + "<br>"
-        + "🕒 " + now.strftime("%H:%M:%S") + " (" + st.session_state.get("clock_zone", "Amman (Jordan)") + ")</div>",
+        + "🕒 " + now.strftime("%H:%M:%S") + " (" + zone_label + ")</div>",
         unsafe_allow_html=True,
     )
 
@@ -183,11 +200,27 @@ def render_sidebar_features():
 def go_to_app():
     st.session_state.nav = "Study app"
 
+def render_about():
+    st.markdown("### About Study Smarter")
+    st.write("Study Smarter helps students find the study method most likely to work for them, based on their habits.")
+    cols = st.columns(3)
+    for i, (title, text) in enumerate(APP_INFO):
+        with cols[i % 3]:
+            with st.container(border=True):
+                st.markdown("**🔹 " + title + "**")
+                st.write(text)
+
+    st.markdown("### How it works")
+    for n, step in enumerate(HOW_IT_WORKS, 1):
+        st.markdown(f"{n}. {step}")
+
 def render_lobby():
     st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
     st.write(SUBTITLE)
 
     st.button("Open Study Smarter", type="primary", on_click=go_to_app)
+
+    render_about()
 
     st.markdown("### What's coming next")
     cols = st.columns(3)
@@ -396,6 +429,8 @@ set_background("background.jpg")
 if "nav" not in st.session_state:
     st.session_state.nav = "Lobby"
 
+clock_slot = st.sidebar.empty()
+
 with st.sidebar:
     st.markdown("## 🎓 Menu")
     st.radio("Go to", ["Lobby", "Study app"], key="nav")
@@ -404,7 +439,7 @@ with st.sidebar:
     st.toggle("Show clock", value=True, key="show_clock")
     st.selectbox("Clock time zone", list(CLOCK_ZONES.keys()), key="clock_zone")
 
-sidebar_clock()
+sidebar_clock(clock_slot)
 render_sidebar_features()
 
 # ---------- Lobby ----------
