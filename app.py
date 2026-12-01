@@ -17,13 +17,21 @@ st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="wide")
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
 
-TZ = ZoneInfo("Asia/Amman")
 HISTORY_FILE = "history.csv"
 HISTORY_COLS = [
     "timestamp", "student", "study_hours", "sleep_hours", "attendance", "prev_gpa",
     "distraction", "best_method", "best_mark", "worst_method", "worst_mark",
     "exam_date", "days_to_exam",
 ]
+
+CLOCK_ZONES = {
+    "Amman (Jordan)": "Asia/Amman",
+    "UTC": "UTC",
+    "London": "Europe/London",
+    "New York": "America/New_York",
+    "Dubai": "Asia/Dubai",
+    "Istanbul": "Europe/Istanbul",
+}
 
 NUM = ["study_hours", "sleep_hours", "attendance", "prev_gpa", "distraction"]
 METHODS = ["practice_tests", "flashcards", "group_study", "reading_notes", "video_lectures"]
@@ -109,6 +117,22 @@ h1, h2, h3, h4, p, label, li, .stMarkdown, .stCaption,
 </style>
 """
 
+LOBBY_CSS = (
+    "<style>"
+    ".rm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 8px; margin-bottom: 18px; }"
+    ".rm-card { background: #0f2344; border: 1px solid #ffffff22; border-radius: 14px; padding: 18px 16px; }"
+    ".rm-card.live { border-color: #2ecc71; }"
+    ".rm-card.planned { border-color: #ff6b1a; }"
+    ".rm-badge { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 3px 9px; border-radius: 999px; margin-bottom: 10px; }"
+    ".rm-badge.live { background: #2ecc7133; color: #7dffb0; }"
+    ".rm-badge.planned { background: #ff6b1a33; color: #ffa54d; }"
+    ".rm-title { color: #ffffff; font-size: 17px; font-weight: 700; margin-bottom: 6px; }"
+    ".rm-text { color: #cfd8e6; font-size: 14px; line-height: 1.5; }"
+    "@media (max-width: 900px) { .rm-grid { grid-template-columns: repeat(2, 1fr); } }"
+    "@media (max-width: 600px) { .rm-grid { grid-template-columns: 1fr; } }"
+    "</style>"
+)
+
 CARD_CSS = (
     "<style>"
     "@keyframes pulse { 0% { opacity: 0.45; } 50% { opacity: 1; } 100% { opacity: 0.45; } }"
@@ -138,11 +162,11 @@ EVAL_CSS = (
     "</style>"
 )
 
-def now_str():
-    return datetime.now(TZ).strftime("%A, %d %B %Y, %H:%M:%S")
+def now_str(tz_name="Asia/Amman"):
+    return datetime.now(ZoneInfo(tz_name)).strftime("%A, %d %B %Y, %H:%M:%S")
 
 def today_local():
-    return datetime.now(TZ).date()
+    return datetime.now(ZoneInfo("Asia/Amman")).date()
 
 def set_background(image_file):
     if not Path(image_file).exists():
@@ -152,37 +176,55 @@ def set_background(image_file):
 
 @st.fragment(run_every="1s")
 def sidebar_clock():
-    now = datetime.now(TZ)
-    with st.sidebar:
-        st.markdown(
-            '<div class="clock-pill">🗓️ ' + now.strftime("%A, %d %B %Y") + "<br>"
-            + "🕒 " + now.strftime("%H:%M:%S") + " (Amman)</div>",
-            unsafe_allow_html=True,
-        )
+    if not st.session_state.get("show_clock", True):
+        return
+    tz_name = CLOCK_ZONES[st.session_state.get("clock_zone", "Amman (Jordan)")]
+    now = datetime.now(ZoneInfo(tz_name))
+    st.markdown(
+        '<div class="clock-pill">🗓️ ' + now.strftime("%A, %d %B %Y") + "<br>"
+        + "🕒 " + now.strftime("%H:%M:%S") + " (" + st.session_state.get("clock_zone", "Amman (Jordan)") + ")</div>",
+        unsafe_allow_html=True,
+    )
 
-def render_sidebar_roadmap():
+def roadmap_cards(items, kind):
+    badge = "Live now" if kind == "live" else "Planned"
+    html = '<div class="rm-grid">'
+    for title, text in items:
+        html += (
+            '<div class="rm-card ' + kind + '">'
+            '<div class="rm-badge ' + kind + '">' + badge + "</div>"
+            '<div class="rm-title">' + title + "</div>"
+            '<div class="rm-text">' + text + "</div>"
+            "</div>"
+        )
+    return html + "</div>"
+
+def render_sidebar_features():
     with st.sidebar:
-        st.markdown("### What's live")
-        for title, text in ROADMAP_LIVE:
-            st.markdown("**🟢 " + title + "**  \n" + text)
-        st.markdown("### What's coming next")
-        for title, text in ROADMAP_NEXT:
-            st.markdown("**🟠 " + title + "**  \n" + text)
+        with st.expander("✨ Features", expanded=False):
+            st.markdown("**What's live**")
+            for title, text in ROADMAP_LIVE:
+                st.markdown("**🟢 " + title + "**  \n" + text)
+            st.markdown("**What's coming next**")
+            for title, text in ROADMAP_NEXT:
+                st.markdown("**🟠 " + title + "**  \n" + text)
 
 def go_to_app():
     st.session_state.nav = "Study app"
 
 def render_lobby():
+    st.markdown(LOBBY_CSS, unsafe_allow_html=True)
     st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
     st.write(SUBTITLE)
 
     st.button("Open Study Smarter", type="primary", on_click=go_to_app)
 
-    st.markdown("### Welcome")
-    st.write(
-        "Use the sidebar to see the live features and what's coming next. "
-        "When you are ready, open the study app to get your personalised recommendation."
-    )
+    st.markdown("### What's live")
+    st.markdown(roadmap_cards(ROADMAP_LIVE, "live"), unsafe_allow_html=True)
+
+    st.markdown("### What's coming next")
+    st.markdown(roadmap_cards(ROADMAP_NEXT, "planned"), unsafe_allow_html=True)
+
     st.caption("This is a prototype trained on synthetic data. It shows patterns, not guaranteed results.")
 
 def render_cards(names, scores, states, stage_text, pct):
@@ -378,6 +420,7 @@ def get_model_metrics():
 # ---------- Page setup ----------
 set_background("background.jpg")
 
+# Default page is the Lobby every time the app opens
 if "nav" not in st.session_state:
     st.session_state.nav = "Lobby"
 
@@ -385,8 +428,12 @@ with st.sidebar:
     st.markdown("## 🎓 Menu")
     st.radio("Go to", ["Lobby", "Study app"], key="nav")
 
+    st.markdown("### 🕒 Clock")
+    st.toggle("Show clock", value=True, key="show_clock")
+    st.selectbox("Clock time zone", list(CLOCK_ZONES.keys()), key="clock_zone")
+
 sidebar_clock()
-render_sidebar_roadmap()
+render_sidebar_features()
 
 # ---------- Lobby ----------
 if st.session_state.nav == "Lobby":
