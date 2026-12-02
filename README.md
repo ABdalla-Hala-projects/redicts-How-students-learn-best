@@ -1,5 +1,5 @@
 # 🎓 Predicting How Students Learn Best
-
+![Study Smarter](lobby_bg.jpg)
 ![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white)
 ![Deep Learning](https://img.shields.io/badge/Deep_Learning-8A2BE2?style=for-the-badge)
@@ -95,4 +95,3 @@ The target variable is:
 
 ```python
 marks
-![Study Smarter](lobby_bg.jpg)
