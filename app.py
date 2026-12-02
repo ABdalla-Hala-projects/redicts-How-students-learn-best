@@ -469,14 +469,18 @@ def render_sidebar_features():
             for title, text in ROADMAP_NEXT:
                 st.markdown("**🟠 " + title + "**  \n" + text)
 
-            st.markdown("**Saved profiles**")
-            history = load_history()
-            profiles = sorted(history["student"].dropna().unique().tolist()) if not history.empty else []
-            if profiles:
-                for name in profiles:
-                    st.markdown("👤 " + str(name))
-            else:
-                st.caption("No saved profiles yet.")
+def render_sidebar_profiles():
+    with st.sidebar:
+        st.markdown("### 👥 Saved profiles")
+        history = load_history()
+        profiles = sorted(history["student"].dropna().unique().tolist()) if not history.empty else []
+        if profiles:
+            st.caption(str(len(profiles)) + " saved · updates after each recommendation")
+            for name in profiles:
+                count = int((history["student"] == name).sum())
+                st.markdown("👤 **" + str(name) + "** · " + str(count) + " saved")
+        else:
+            st.caption("No saved profiles yet. They appear here after a student saves a recommendation.")
 
 def render_teacher_view():
     st.markdown("<h1>👩‍🏫 Teacher view</h1>", unsafe_allow_html=True)
@@ -552,6 +556,7 @@ with st.sidebar:
     st.markdown("## 🎓 Menu")
     st.radio("Go to", ["Lobby", "Study app", "Teacher view"], key="nav")
 
+render_sidebar_profiles()
 render_sidebar_features()
 
 # ---------- Lobby ----------
