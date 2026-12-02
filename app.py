@@ -87,33 +87,33 @@ LOBBY_ICONS = ["🧠", "📈", "📉", "🗓️", "⏱️", "✅", "👩‍🏫"
 
 LOBBY_CSS = """
 <style>
-.block-container { background: rgba(8, 20, 45, 0.45) !important; }
-.lobby-title { font-size: 48px; font-weight: 800; color: #ffffff; margin: 0 0 6px 0; }
-.lobby-sub { color: #e6ecf5; font-size: 17px; margin: 0 0 22px 0; }
-.lobby-section { font-size: 28px; font-weight: 700; color: #ffffff; margin: 26px 0 14px 0; }
-.lobby-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 10px; }
+.block-container { background: rgba(5, 12, 30, 0.72) !important; }
+.lobby-title { font-size: 52px; font-weight: 800; color: #ffffff; margin: 0 0 8px 0; text-shadow: 0 2px 12px rgba(0,0,0,0.6); }
+.lobby-sub { color: #ffffff; font-size: 19px; line-height: 1.6; margin: 0 0 26px 0; max-width: 900px; text-shadow: 0 1px 6px rgba(0,0,0,0.6); }
+.lobby-section { font-size: 30px; font-weight: 700; color: #ffffff; margin: 30px 0 16px 0; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+.lobby-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 12px; }
 .lobby-card {
-    background: rgba(15, 35, 68, 0.55);
-    backdrop-filter: blur(10px);
-    border: 1px solid #3b82f6;
+    background: rgba(10, 25, 55, 0.92);
+    border: 1.5px solid #3b82f6;
     border-radius: 14px;
-    padding: 18px 20px;
-    min-height: 130px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    padding: 20px 22px;
+    min-height: 140px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
-.lobby-card.orange { border-color: #ff7a1a; }
+.lobby-card.orange { border-color: #ff8a3d; }
 .lobby-head { display: flex; justify-content: space-between; align-items: center; }
-.lobby-name { font-size: 18px; font-weight: 700; color: #ffffff; }
-.lobby-icon { font-size: 26px; }
-.lobby-text { color: #d7e0ee; font-size: 14px; line-height: 1.5; margin-top: 10px; }
-.lobby-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
-.lobby-steps { display: flex; flex-direction: column; gap: 12px; margin-bottom: 10px; }
-.lobby-step { display: flex; align-items: center; gap: 12px; color: #ffffff; font-size: 16px; }
+.lobby-name { font-size: 19px; font-weight: 700; color: #ffffff; }
+.lobby-icon { font-size: 28px; }
+.lobby-text { color: #ffffff; font-size: 15px; line-height: 1.6; margin-top: 10px; opacity: 0.92; }
+.lobby-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.lobby-steps { display: flex; flex-direction: column; gap: 14px; margin-bottom: 12px; }
+.lobby-step { display: flex; align-items: center; gap: 14px; color: #ffffff; font-size: 17px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
 .lobby-num {
-    width: 34px; height: 34px; border-radius: 50%; border: 2px solid #ff7a1a;
+    width: 36px; height: 36px; border-radius: 50%; border: 2px solid #ff8a3d;
+    background: rgba(10, 25, 55, 0.9);
     display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;
 }
-.lobby-num.blue { border-color: #3b82f6; }
+.lobby-num.blue { border-color: #60a5fa; }
 @media (max-width: 900px) { .lobby-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 600px) { .lobby-grid { grid-template-columns: 1fr; } }
 </style>
