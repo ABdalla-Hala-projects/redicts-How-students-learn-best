@@ -6,6 +6,7 @@ import joblib
 import time
 import base64
 import math
+import hmac
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -13,7 +14,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow import keras
 
-st.set_page_config(page_title="Study Smarter test ", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="wide")
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
@@ -236,6 +237,48 @@ def clock_widget():
 """
     html = html.replace("__TZ__", tz_name).replace("__LABEL__", zone_label)
     components.html(html, height=105)
+
+def get_accounts():
+    try:
+        return st.secrets["accounts"]
+    except Exception:
+        return {}
+
+def login_gate():
+    if st.session_state.get("logged_in"):
+        return
+    set_background(LOBBY_BG)
+    st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
+    st.write("Please log in to use Study Smarter.")
+    with st.form("login_form"):
+        user = st.text_input("Username")
+        pw = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Log in", type="primary")
+    if submitted:
+        accounts = get_accounts()
+        name = user.strip()
+        acc = accounts.get(name) if name else None
+        if acc and hmac.compare_digest(str(acc["password"]), pw):
+            st.session_state.logged_in = True
+            st.session_state.username = name
+            st.session_state.role = acc.get("role", "user")
+            st.rerun()
+        else:
+            st.error("Wrong username or password.")
+    if not get_accounts():
+        st.warning("No accounts are set up yet. Add them in Secrets.")
+    st.stop()
+
+def render_account_box():
+    with st.sidebar:
+        st.markdown(
+            "**Signed in as:** " + st.session_state.username
+            + " (" + st.session_state.role + ")"
+        )
+        if st.button("Log out"):
+            for key in ["logged_in", "username", "role", "nav"]:
+                st.session_state.pop(key, None)
+            st.rerun()
 
 def go_to_app():
     st.session_state.nav = "Study app"
@@ -488,9 +531,26 @@ def render_sidebar_profiles():
 
 def render_teacher_view():
     st.markdown("<h1>👩‍🏫 Teacher view</h1>", unsafe_allow_html=True)
-    st.write("Class-level results from every saved recommendation.")
+    st.write("All users and their saved results. Only the admin sees this page.")
 
     history = load_history()
+
+    # Users come from Streamlit Secrets (passwords are never shown here)
+    st.markdown("**All users:**")
+    user_rows = []
+    for uname, acc in get_accounts().items():
+        count = int((history["student"] == uname).sum()) if not history.empty else 0
+        user_rows.append({
+            "Username": uname,
+            "Role": acc.get("role", "user"),
+            "Saved recommendations": count,
+            "Status": "Has saved results" if count else "No results yet",
+        })
+    if user_rows:
+        st.dataframe(pd.DataFrame(user_rows), hide_index=True)
+    else:
+        st.info("No accounts found. Add them in Manage app → Settings → Secrets.")
+
     if history.empty:
         st.info("No results yet. Students need to save a recommendation in the Study app first.")
         return
@@ -504,13 +564,13 @@ def render_teacher_view():
     latest = df.groupby("student").tail(1)
     per_student = (
         df.groupby("student")
-        .agg(recs=("best_mark", "size"), avg_best=("best_mark", "mean"))
+        .agg(avg_best=("best_mark", "mean"))
         .round(1)
         .reset_index()
     )
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Students", int(df["student"].nunique()))
+    c1.metric("Students with results", int(df["student"].nunique()))
     c2.metric("Recommendations saved", len(df))
     c3.metric("Class average best mark", f"{df['best_mark'].mean():.1f}")
 
@@ -534,8 +594,6 @@ def render_teacher_view():
     )
     st.dataframe(counts, hide_index=True)
 
-    st.caption("Results come from the saved history file. Student names are shown exactly as entered.")
-
 @st.cache_data
 def get_model_metrics():
     df_all = pd.read_csv("students.csv")
@@ -552,15 +610,27 @@ def get_model_metrics():
     }
 
 # ---------- Page setup ----------
-# Default page is the Lobby every time the app opens
+login_gate()
+
+IS_ADMIN = st.session_state.role == "admin"
+student_name = st.session_state.username
+
 if "nav" not in st.session_state:
+    st.session_state.nav = "Lobby"
+
+nav_options = ["Lobby", "Study app"]
+if IS_ADMIN:
+    nav_options.append("Teacher view")
+if st.session_state.nav not in nav_options:
     st.session_state.nav = "Lobby"
 
 with st.sidebar:
     st.markdown("## 🎓 Menu")
-    st.radio("Go to", ["Lobby", "Study app", "Teacher view"], key="nav")
+    st.radio("Go to", nav_options, key="nav")
+    render_account_box()
 
-render_sidebar_profiles()
+if IS_ADMIN:
+    render_sidebar_profiles()
 render_sidebar_features()
 
 # ---------- Lobby ----------
@@ -571,8 +641,8 @@ if st.session_state.nav == "Lobby":
 
 set_background("background.jpg")
 
-# ---------- Teacher view ----------
-if st.session_state.nav == "Teacher view":
+# ---------- Teacher view (admin only) ----------
+if st.session_state.nav == "Teacher view" and IS_ADMIN:
     render_teacher_view()
     st.stop()
 
@@ -586,7 +656,7 @@ with st.expander("🕒 Clock settings", expanded=False):
     st.selectbox("Clock time zone", list(CLOCK_ZONES.keys()), key="clock_zone")
 clock_widget()
 
-student_name = st.text_input("Student name", value="Student 1").strip() or "Student"
+st.caption("Recommendations are saved under your account: " + student_name)
 
 col1, col2 = st.columns(2)
 with col1:
@@ -711,20 +781,15 @@ if st.button("Recommend a study method", type="primary"):
 st.markdown("## Study history")
 
 history = load_history()
-existing = sorted(history["student"].dropna().unique().tolist()) if not history.empty else []
-if existing:
-    st.caption("Saved profiles: " + ", ".join(existing))
-
 student_history = history[history["student"] == student_name] if not history.empty else history
 
 if student_history.empty:
     st.write("No saved recommendations yet for " + student_name + ". Click the button above to create the first one.")
 else:
     st.markdown("**Predicted best marks over time:**")
-    chart_hist = student_history.set_index("timestamp")["best_mark"]
-    st.line_chart(chart_hist)
+    st.line_chart(student_history.set_index("timestamp")["best_mark"])
 
-    st.markdown("**All saved recommendations:**")
+    st.markdown("**Your saved recommendations:**")
     st.dataframe(
         student_history[["timestamp", "best_method", "best_mark", "worst_method", "worst_mark",
                          "study_hours", "sleep_hours", "distraction", "days_to_exam"]]
@@ -732,7 +797,7 @@ else:
         hide_index=True,
     )
 
-    if st.button("Clear history for " + student_name):
+    if IS_ADMIN and st.button("Clear history for " + student_name):
         delete_student_history(student_name)
         st.rerun()
 
