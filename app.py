@@ -471,16 +471,20 @@ def render_sidebar_features():
 
 def render_sidebar_profiles():
     with st.sidebar:
-        st.markdown("### 👥 Saved profiles")
         history = load_history()
-        profiles = sorted(history["student"].dropna().unique().tolist()) if not history.empty else []
-        if profiles:
-            st.caption(str(len(profiles)) + " saved · updates after each recommendation")
-            for name in profiles:
-                count = int((history["student"] == name).sum())
-                st.markdown("👤 **" + str(name) + "** · " + str(count) + " saved")
-        else:
-            st.caption("No saved profiles yet. They appear here after a student saves a recommendation.")
+        count = int(history["student"].nunique()) if not history.empty else 0
+        with st.expander("👥 Saved profiles (" + str(count) + ")", expanded=False):
+            if history.empty:
+                st.caption("No saved profiles yet. They appear here after a student saves a recommendation.")
+                return
+            for name in sorted(history["student"].dropna().unique().tolist()):
+                rows = history[history["student"] == name].iloc[::-1]
+                st.markdown("**👤 " + str(name) + "** · " + str(len(rows)) + " saved")
+                for _, r in rows.iterrows():
+                    st.markdown(
+                        "- " + str(r["timestamp"]) + " → " + str(r["best_method"])
+                        + " (" + str(r["best_mark"]) + ")"
+                    )
 
 def render_teacher_view():
     st.markdown("<h1>👩‍🏫 Teacher view</h1>", unsafe_allow_html=True)
@@ -698,65 +702,4 @@ if st.button("Recommend a study method", type="primary"):
         "best_method": best["Study method"],
         "best_mark": round(best_mark, 1),
         "worst_method": worst["Study method"],
-        "worst_mark": round(worst_mark, 1),
-        "exam_date": exam_date.isoformat(),
-        "days_to_exam": days_to_exam,
-    })
-    st.success("Saved to history.")
-
-st.markdown("## Study history")
-
-history = load_history()
-existing = sorted(history["student"].dropna().unique().tolist()) if not history.empty else []
-if existing:
-    st.caption("Saved profiles: " + ", ".join(existing))
-
-student_history = history[history["student"] == student_name] if not history.empty else history
-
-if student_history.empty:
-    st.write("No saved recommendations yet for " + student_name + ". Click the button above to create the first one.")
-else:
-    st.markdown("**Predicted best marks over time:**")
-    chart_hist = student_history.set_index("timestamp")["best_mark"]
-    st.line_chart(chart_hist)
-
-    st.markdown("**All saved recommendations:**")
-    st.dataframe(
-        student_history[["timestamp", "best_method", "best_mark", "worst_method", "worst_mark",
-                         "study_hours", "sleep_hours", "distraction", "days_to_exam"]]
-        .iloc[::-1],
-        hide_index=True,
-    )
-
-    if st.button("Clear history for " + student_name):
-        delete_student_history(student_name)
-        st.rerun()
-
-st.markdown("## Model performance")
-
-if Path("students.csv").exists():
-    m = get_model_metrics()
-    st.markdown(
-        EVAL_CSS
-        + '<div class="eval-grid">'
-        + '<div class="eval-card"><div class="eval-label">MAE</div>'
-        + '<div class="eval-value">' + f"{m['MAE']:.2f}" + "</div>"
-        + '<div class="eval-unit">average error in marks</div></div>'
-        + '<div class="eval-card"><div class="eval-label">RMSE</div>'
-        + '<div class="eval-value">' + f"{m['RMSE']:.2f}" + "</div>"
-        + '<div class="eval-unit">typical error in marks</div></div>'
-        + '<div class="eval-card"><div class="eval-label">R²</div>'
-        + '<div class="eval-value">' + f"{m['R2']:.3f}" + "</div>"
-        + '<div class="eval-unit">share of variation explained</div></div>'
-        + "</div>"
-        + '<div class="eval-note">Measured on ' + str(m["n"])
-        + " students the model did not train on (20% of the data, held out before training).</div>",
-        unsafe_allow_html=True,
-    )
-
-    chart_df = pd.DataFrame({"Actual marks": m["y_true"], "Predicted marks": m["y_pred"]})
-    st.scatter_chart(chart_df, x="Actual marks", y="Predicted marks", color="#ff6b1a")
-else:
-    st.write("Upload students.csv to the repository to show model performance.")
-
-st.caption("This is a prototype trained on synthetic data. It shows patterns, not guaranteed results.")
+        "worst_mark":
