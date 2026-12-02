@@ -69,6 +69,7 @@ APP_INFO = [
     ("Plans your week", "Builds a 7-day study schedule from your study hours and distraction level."),
     ("Counts down to exams", "Shows the days left and adjusts the advice as the exam gets closer."),
     ("Tracks progress", "Saves each recommendation with its timestamp so you can see how your results change."),
+    ("Teacher view", "Teachers see class-level results, average marks and the most recommended methods in one place."),
 ]
 
 HOW_IT_WORKS = [
@@ -76,11 +77,12 @@ HOW_IT_WORKS = [
     "Click Recommend a study method.",
     "Read your predicted marks, tips and weekly plan.",
     "Come back later and compare your results in Study history.",
+    "Teachers can open Teacher view to see the whole class.",
 ]
 
 LOBBY_BG = "lobby_bg.jpg"
 
-LOBBY_ICONS = ["🧠", "📈", "📉", "🗓️", "⏱️", "✅"]
+LOBBY_ICONS = ["🧠", "📈", "📉", "🗓️", "⏱️", "✅", "👩‍🏫"]
 
 LOBBY_CSS = """
 <style>
