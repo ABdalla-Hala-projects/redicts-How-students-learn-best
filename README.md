@@ -95,3 +95,4 @@ The target variable is:
 
 ```python
 marks
+![Study Smarter](lobby_bg.jpg)
