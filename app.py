@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import numpy as np
 import pandas as pd
 import joblib
@@ -50,6 +51,7 @@ ROADMAP_LIVE = [
     ("Weekly study plan", "A 7-day schedule built from your study hours and distraction level."),
     ("Saved history", "Every recommendation is stored with its timestamp and shown as a chart."),
     ("Student profiles", "Each student keeps their own history and progress chart."),
+    ("Teacher view", "See class-level results at a glance."),
 ]
 
 ROADMAP_NEXT = [
@@ -57,7 +59,6 @@ ROADMAP_NEXT = [
     ("Progress report", "Download your history as a PDF or Excel file."),
     ("Exam reminders", "Get reminded of study milestones as your exam approaches."),
     ("Permanent storage", "Save history to a database so it survives app restarts."),
-    ("Teacher view", "See class-level results at a glance."),
     ("Mobile layout", "A layout tuned for phones and small screens."),
 ]
 
@@ -155,16 +156,6 @@ h1, h2, h3, h4, p, label, li, .stMarkdown, .stCaption,
 .stButton > button[kind="primary"]:hover {
     background: #ff8a4c;
 }
-.clock-pill {
-    background: #0f2344;
-    border: 1px solid #ff6b1a;
-    border-radius: 12px;
-    padding: 10px 14px;
-    color: #ffffff;
-    font-weight: 600;
-    font-size: 14px;
-    line-height: 1.5;
-}
 @media (max-width: 700px) {
     .block-container { padding: 1.5rem 1rem; }
 }
@@ -212,18 +203,37 @@ def set_background(image_file):
     data = base64.b64encode(Path(image_file).read_bytes()).decode()
     st.markdown(BACKGROUND_CSS.replace("__BG_DATA__", data), unsafe_allow_html=True)
 
-@st.fragment(run_every="1s")
-def sidebar_clock():
-    with st.sidebar:
-        if not st.session_state.get("show_clock", True):
-            return
-        zone_label = st.session_state.get("clock_zone", "Amman (Jordan)")
-        now = datetime.now(ZoneInfo(CLOCK_ZONES[zone_label]))
-        st.markdown(
-            '<div class="clock-pill">🗓️ ' + now.strftime("%A, %d %B %Y") + "<br>"
-            + "🕒 " + now.strftime("%H:%M:%S") + " (" + zone_label + ")</div>",
-            unsafe_allow_html=True,
-        )
+def clock_widget():
+    if not st.session_state.get("show_clock", True):
+        return
+    zone_label = st.session_state.get("clock_zone", "Amman (Jordan)")
+    tz_name = CLOCK_ZONES[zone_label]
+    html = """
+<div style="background:#0f2344;border:1px solid #ff6b1a;border-radius:12px;
+            padding:10px 14px;color:#ffffff;font:600 14px system-ui,sans-serif;line-height:1.5;">
+  <div id="clk-date"></div>
+  <div id="clk-time"></div>
+</div>
+<script>
+  const tz = "__TZ__";
+  const label = "__LABEL__";
+  const dateFmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+  });
+  const timeFmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  });
+  function tick() {
+    const now = new Date();
+    document.getElementById('clk-date').textContent = '🗓️ ' + dateFmt.format(now);
+    document.getElementById('clk-time').textContent = '🕒 ' + timeFmt.format(now) + ' (' + label + ')';
+  }
+  tick();
+  setInterval(tick, 1000);
+</script>
+"""
+    html = html.replace("__TZ__", tz_name).replace("__LABEL__", zone_label)
+    components.html(html, height=105)
 
 def render_sidebar_features():
     with st.sidebar:
@@ -457,6 +467,56 @@ def delete_student_history(student_name):
     df = df[df["student"] != student_name]
     df.to_csv(HISTORY_FILE, index=False)
 
+def render_teacher_view():
+    st.markdown("<h1>👩‍🏫 Teacher view</h1>", unsafe_allow_html=True)
+    st.write("Class-level results from every saved recommendation.")
+
+    history = load_history()
+    if history.empty:
+        st.info("No results yet. Students need to save a recommendation in the Study app first.")
+        return
+
+    df = history.copy()
+    df["best_mark"] = pd.to_numeric(df["best_mark"], errors="coerce")
+    df["worst_mark"] = pd.to_numeric(df["worst_mark"], errors="coerce")
+    df["when"] = pd.to_datetime(df["timestamp"], format="%A, %d %B %Y, %H:%M:%S", errors="coerce")
+    df = df.sort_values("when")
+
+    latest = df.groupby("student").tail(1)
+    per_student = (
+        df.groupby("student")
+        .agg(recs=("best_mark", "size"), avg_best=("best_mark", "mean"))
+        .round(1)
+        .reset_index()
+    )
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Students", int(df["student"].nunique()))
+    c2.metric("Recommendations saved", len(df))
+    c3.metric("Class average best mark", f"{df['best_mark'].mean():.1f}")
+
+    st.markdown("**Latest result per student:**")
+    st.dataframe(
+        latest[["student", "timestamp", "best_method", "best_mark",
+                "worst_method", "worst_mark", "days_to_exam"]]
+        .sort_values("student"),
+        hide_index=True,
+    )
+
+    st.markdown("**Average best mark per student:**")
+    st.bar_chart(per_student.set_index("student")["avg_best"])
+
+    st.markdown("**Most recommended methods across the class:**")
+    counts = (
+        df["best_method"]
+        .value_counts()
+        .rename_axis("Study method")
+        .reset_index(name="Times recommended")
+    )
+    st.dataframe(counts, hide_index=True)
+
+    st.caption("Results come from the saved history file. Student names are shown exactly as entered.")
+
 @st.cache_data
 def get_model_metrics():
     df_all = pd.read_csv("students.csv")
@@ -479,29 +539,32 @@ if "nav" not in st.session_state:
 
 with st.sidebar:
     st.markdown("## 🎓 Menu")
-    st.radio("Go to", ["Lobby", "Study app"], key="nav")
+    st.radio("Go to", ["Lobby", "Study app", "Teacher view"], key="nav")
 
-    st.markdown("### 🕒 Clock")
-    st.toggle("Show clock", value=True, key="show_clock")
-    st.selectbox("Clock time zone", list(CLOCK_ZONES.keys()), key="clock_zone")
-
-if st.session_state.nav == "Lobby":
-    set_background(LOBBY_BG)
-else:
-    set_background("background.jpg")
-
-sidebar_clock()
 render_sidebar_features()
 
 # ---------- Lobby ----------
 if st.session_state.nav == "Lobby":
+    set_background(LOBBY_BG)
     render_lobby()
+    st.stop()
+
+set_background("background.jpg")
+
+# ---------- Teacher view ----------
+if st.session_state.nav == "Teacher view":
+    render_teacher_view()
     st.stop()
 
 # ---------- Study app ----------
 st.markdown(CARD_CSS, unsafe_allow_html=True)
 st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
 st.write(SUBTITLE)
+
+with st.expander("🕒 Clock settings", expanded=False):
+    st.toggle("Show clock", value=True, key="show_clock")
+    st.selectbox("Clock time zone", list(CLOCK_ZONES.keys()), key="clock_zone")
+clock_widget()
 
 student_name = st.text_input("Student name", value="Student 1").strip() or "Student"
 
