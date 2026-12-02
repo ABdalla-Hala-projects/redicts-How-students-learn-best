@@ -14,7 +14,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow import keras
 
-st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="Study Smarter test ", page_icon="🎓", layout="wide")
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
@@ -87,30 +87,38 @@ LOBBY_ICONS = ["🧠", "📈", "📉", "🗓️", "⏱️", "✅", "👩‍🏫"
 
 LOBBY_CSS = """
 <style>
-.block-container { background: rgba(5, 12, 30, 0.72) !important; }
-.lobby-title { font-size: 52px; font-weight: 800; color: #ffffff; margin: 0 0 8px 0; text-shadow: 0 2px 12px rgba(0,0,0,0.6); }
-.lobby-sub { color: #ffffff; font-size: 19px; line-height: 1.6; margin: 0 0 26px 0; max-width: 900px; text-shadow: 0 1px 6px rgba(0,0,0,0.6); }
-.lobby-section { font-size: 30px; font-weight: 700; color: #ffffff; margin: 30px 0 16px 0; text-shadow: 0 2px 8px rgba(0,0,0,0.6); }
+.block-container { background: rgba(5, 12, 30, 0.3) !important; }
+.lobby-title { font-size: 52px; font-weight: 800; color: #ffffff; margin: 0 0 8px 0; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
+.lobby-sub { color: #ffffff; font-size: 19px; line-height: 1.6; margin: 0 0 26px 0; max-width: 900px; text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+.lobby-section { font-size: 30px; font-weight: 700; color: #ffffff; margin: 30px 0 16px 0; text-shadow: 0 2px 8px rgba(0,0,0,0.8); }
 .lobby-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 12px; }
 .lobby-card {
-    background: rgba(10, 25, 55, 0.92);
+    background: rgba(10, 25, 55, 0.95);
     border: 1.5px solid #3b82f6;
     border-radius: 14px;
     padding: 20px 22px;
     min-height: 140px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
 }
 .lobby-card.orange { border-color: #ff8a3d; }
 .lobby-head { display: flex; justify-content: space-between; align-items: center; }
 .lobby-name { font-size: 19px; font-weight: 700; color: #ffffff; }
 .lobby-icon { font-size: 28px; }
-.lobby-text { color: #ffffff; font-size: 15px; line-height: 1.6; margin-top: 10px; opacity: 0.92; }
+.lobby-text { color: #ffffff; font-size: 15px; line-height: 1.6; margin-top: 10px; }
 .lobby-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
-.lobby-steps { display: flex; flex-direction: column; gap: 14px; margin-bottom: 12px; }
-.lobby-step { display: flex; align-items: center; gap: 14px; color: #ffffff; font-size: 17px; text-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+.lobby-steps { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; }
+.lobby-step {
+    display: flex; align-items: center; gap: 14px; color: #ffffff; font-size: 17px;
+    background: rgba(5, 12, 30, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    padding: 10px 16px;
+    width: fit-content;
+    max-width: 100%;
+}
 .lobby-num {
     width: 36px; height: 36px; border-radius: 50%; border: 2px solid #ff8a3d;
-    background: rgba(10, 25, 55, 0.9);
+    background: rgba(10, 25, 55, 0.95);
     display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;
 }
 .lobby-num.blue { border-color: #60a5fa; }
@@ -200,11 +208,15 @@ def now_str(tz_name="Asia/Amman"):
 def today_local():
     return datetime.now(ZoneInfo("Asia/Amman")).date()
 
-def set_background(image_file):
+def set_background(image_file, overlay=0.0):
     if not Path(image_file).exists():
         return
     data = base64.b64encode(Path(image_file).read_bytes()).decode()
-    st.markdown(BACKGROUND_CSS.replace("__BG_DATA__", data), unsafe_allow_html=True)
+    css = BACKGROUND_CSS.replace("__BG_DATA__", data)
+    if overlay:
+        grad = "linear-gradient(rgba(5, 12, 30, %s), rgba(5, 12, 30, %s)), " % (overlay, overlay)
+        css = css.replace("background-image: url(", "background-image: " + grad + "url(", 1)
+    st.markdown(css, unsafe_allow_html=True)
 
 def clock_widget():
     if not st.session_state.get("show_clock", True):
@@ -608,7 +620,7 @@ render_sidebar_features()
 
 # ---------- Lobby ----------
 if st.session_state.nav == "Lobby":
-    set_background(LOBBY_BG)
+    set_background(LOBBY_BG, overlay=0.7)
     render_lobby()
     st.stop()
 
