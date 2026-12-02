@@ -238,47 +238,26 @@ def clock_widget():
     html = html.replace("__TZ__", tz_name).replace("__LABEL__", zone_label)
     components.html(html, height=105)
 
-def get_accounts():
-    try:
-        return st.secrets["accounts"]
-    except Exception:
-        return {}
-
-def login_gate():
-    if st.session_state.get("logged_in"):
-        return
-    set_background(LOBBY_BG)
-    st.markdown("<h1>" + TITLE + "</h1>", unsafe_allow_html=True)
-    st.write("Please log in to use Study Smarter.")
-    with st.form("login_form"):
-        user = st.text_input("Username")
-        pw = st.text_input("Password", type="password")
-        submitted = st.form_submit_button("Log in", type="primary")
-    if submitted:
-        accounts = get_accounts()
-        name = user.strip()
-        acc = accounts.get(name) if name else None
-        if acc and hmac.compare_digest(str(acc["password"]), pw):
-            st.session_state.logged_in = True
-            st.session_state.username = name
-            st.session_state.role = acc.get("role", "user")
-            st.rerun()
-        else:
-            st.error("Wrong username or password.")
-    if not get_accounts():
-        st.warning("No accounts are set up yet. Add them in Secrets.")
-    st.stop()
-
-def render_account_box():
+def admin_login():
     with st.sidebar:
-        st.markdown(
-            "**Signed in as:** " + st.session_state.username
-            + " (" + st.session_state.role + ")"
-        )
-        if st.button("Log out"):
-            for key in ["logged_in", "username", "role", "nav"]:
-                st.session_state.pop(key, None)
-            st.rerun()
+        if st.session_state.get("is_admin"):
+            st.success("🔓 Admin mode")
+            if st.button("Log out admin"):
+                st.session_state.is_admin = False
+                st.rerun()
+            return
+        with st.expander("🔒 Admin login"):
+            pw = st.text_input("Admin password", type="password", key="admin_pw")
+            if st.button("Log in as admin"):
+                try:
+                    expected = str(st.secrets.get("ADMIN_PASSWORD", ""))
+                except Exception:
+                    expected = ""
+                if expected and hmac.compare_digest(expected, pw):
+                    st.session_state.is_admin = True
+                    st.rerun()
+                else:
+                    st.error("Wrong password.")
 
 def go_to_app():
     st.session_state.nav = "Study app"
@@ -531,28 +510,25 @@ def render_sidebar_profiles():
 
 def render_teacher_view():
     st.markdown("<h1>👩‍🏫 Teacher view</h1>", unsafe_allow_html=True)
-    st.write("All users and their saved results. Only the admin sees this page.")
+    st.write("All users who have saved results. Only the admin sees this page.")
 
     history = load_history()
 
-    # Users come from Streamlit Secrets (passwords are never shown here)
-    st.markdown("**All users:**")
+    st.markdown("**Users:**")
     user_rows = []
-    for uname, acc in get_accounts().items():
-        count = int((history["student"] == uname).sum()) if not history.empty else 0
-        user_rows.append({
-            "Username": uname,
-            "Role": acc.get("role", "user"),
-            "Saved recommendations": count,
-            "Status": "Has saved results" if count else "No results yet",
-        })
+    if not history.empty:
+        for uname in sorted(history["student"].dropna().unique().tolist()):
+            count = int((history["student"] == uname).sum())
+            user_rows.append({
+                "Name": uname,
+                "Saved recommendations": count,
+            })
     if user_rows:
         st.dataframe(pd.DataFrame(user_rows), hide_index=True)
     else:
-        st.info("No accounts found. Add them in Manage app → Settings → Secrets.")
+        st.info("No users have saved results yet.")
 
     if history.empty:
-        st.info("No results yet. Students need to save a recommendation in the Study app first.")
         return
 
     df = history.copy()
@@ -610,13 +586,11 @@ def get_model_metrics():
     }
 
 # ---------- Page setup ----------
-login_gate()
-
-IS_ADMIN = st.session_state.role == "admin"
-student_name = st.session_state.username
-
 if "nav" not in st.session_state:
     st.session_state.nav = "Lobby"
+
+admin_login()
+IS_ADMIN = st.session_state.get("is_admin", False)
 
 nav_options = ["Lobby", "Study app"]
 if IS_ADMIN:
@@ -627,7 +601,6 @@ if st.session_state.nav not in nav_options:
 with st.sidebar:
     st.markdown("## 🎓 Menu")
     st.radio("Go to", nav_options, key="nav")
-    render_account_box()
 
 if IS_ADMIN:
     render_sidebar_profiles()
@@ -656,7 +629,10 @@ with st.expander("🕒 Clock settings", expanded=False):
     st.selectbox("Clock time zone", list(CLOCK_ZONES.keys()), key="clock_zone")
 clock_widget()
 
-st.caption("Recommendations are saved under your account: " + student_name)
+student_name = st.text_input(
+    "Your name (your results are saved under this name)",
+    placeholder="Type your name",
+).strip() or "Student"
 
 col1, col2 = st.columns(2)
 with col1:
