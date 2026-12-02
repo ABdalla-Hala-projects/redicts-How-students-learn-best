@@ -13,7 +13,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow import keras
 
-st.set_page_config(page_title="Study Smarter test ", page_icon="", layout="wide")
+st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="wide")
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
@@ -237,16 +237,6 @@ def clock_widget():
     html = html.replace("__TZ__", tz_name).replace("__LABEL__", zone_label)
     components.html(html, height=105)
 
-def render_sidebar_features():
-    with st.sidebar:
-        with st.expander("✨ Features", expanded=False):
-            st.markdown("**What's live**")
-            for title, text in ROADMAP_LIVE:
-                st.markdown("**🟢 " + title + "**  \n" + text)
-            st.markdown("**What's coming next**")
-            for title, text in ROADMAP_NEXT:
-                st.markdown("**🟠 " + title + "**  \n" + text)
-
 def go_to_app():
     st.session_state.nav = "Study app"
 
@@ -468,6 +458,25 @@ def delete_student_history(student_name):
     df = load_history()
     df = df[df["student"] != student_name]
     df.to_csv(HISTORY_FILE, index=False)
+
+def render_sidebar_features():
+    with st.sidebar:
+        with st.expander("✨ Features", expanded=False):
+            st.markdown("**What's live**")
+            for title, text in ROADMAP_LIVE:
+                st.markdown("**🟢 " + title + "**  \n" + text)
+            st.markdown("**What's coming next**")
+            for title, text in ROADMAP_NEXT:
+                st.markdown("**🟠 " + title + "**  \n" + text)
+
+            st.markdown("**Saved profiles**")
+            history = load_history()
+            profiles = sorted(history["student"].dropna().unique().tolist()) if not history.empty else []
+            if profiles:
+                for name in profiles:
+                    st.markdown("👤 " + str(name))
+            else:
+                st.caption("No saved profiles yet.")
 
 def render_teacher_view():
     st.markdown("<h1>👩‍🏫 Teacher view</h1>", unsafe_allow_html=True)
