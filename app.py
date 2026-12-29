@@ -53,6 +53,7 @@ APP_TZ = "Asia/Amman"
 NUM = ["study_hours", "sleep_hours", "attendance", "prev_gpa", "distraction"]
 METHODS = ["practice_tests", "flashcards", "group_study", "reading_notes", "video_lectures"]
 ACTUAL_COLS = NUM + ["method", "marks"]
+MAX_STUDY_HOURS = 168  # 7 days * 24 hours
 
 METHOD_ADVICE = {
     "practice_tests": "Test yourself often. Answer questions from memory, then check your mistakes. Short quizzes every few days work well.",
@@ -433,7 +434,7 @@ def build_scenarios(student):
     changes = [
         ("Sleeping closer to 8 hours", {"sleep_hours": 8.0}),
         ("Lowering distraction by 3 points", {"distraction": max(0, student["distraction"] - 3)}),
-        ("Adding 5 study hours per week", {"study_hours": min(30, student["study_hours"] + 5)}),
+        ("Adding 5 study hours per week", {"study_hours": min(MAX_STUDY_HOURS, student["study_hours"] + 5)}),
         ("Raising attendance by 10 points", {"attendance": min(100, student["attendance"] + 10)}),
         ("Raising previous GPA by 0.5", {"prev_gpa": min(4.0, student["prev_gpa"] + 0.5)}),
     ]
@@ -816,7 +817,13 @@ student_name = st.text_input(
 
 col1, col2 = st.columns(2)
 with col1:
-    study_hours = st.slider("Study hours per week", 2, 30, 10)
+    study_hours = st.number_input(
+        "Study hours per week",
+        min_value=2,
+        max_value=MAX_STUDY_HOURS,
+        value=10,
+        step=1,
+    )
     sleep_hours = st.slider("Sleep hours per night", 4.0, 10.0, 7.0, 0.5)
     attendance = st.slider("Attendance (%)", 50, 100, 80)
 with col2:
