@@ -7,6 +7,7 @@ import time
 import base64
 import math
 import hmac
+import threading
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -14,7 +15,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from tensorflow import keras
 
-st.set_page_config(page_title="Study Smarter test ", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="Study Smarter", page_icon="🎓", layout="wide")
 
 TITLE = "🎓 Study Smarter"
 SUBTITLE = "Enter your study habits. The model predicts your marks for each study method and recommends the one most likely to work for you."
@@ -25,6 +26,8 @@ HISTORY_COLS = [
     "distraction", "best_method", "best_mark", "worst_method", "worst_mark",
     "exam_date", "days_to_exam",
 ]
+# Serializes reads and writes to the history file within this server process.
+_history_lock = threading.Lock()
 
 CLOCK_ZONES = {
     "Amman (Jordan)": "Asia/Amman",
@@ -34,6 +37,10 @@ CLOCK_ZONES = {
     "Dubai": "Asia/Dubai",
     "Istanbul": "Europe/Istanbul",
 }
+
+# Countdowns and default dates use Amman time. The clock widget can show other zones,
+# but saved results and day counts always follow Amman.
+APP_TZ = "Asia/Amman"
 
 NUM = ["study_hours", "sleep_hours", "attendance", "prev_gpa", "distraction"]
 METHODS = ["practice_tests", "flashcards", "group_study", "reading_notes", "video_lectures"]
@@ -82,6 +89,7 @@ HOW_IT_WORKS = [
 ]
 
 LOBBY_BG = "lobby_bg.jpg"
+APP_BG = "background.jpg"
 
 LOBBY_ICONS = ["🧠", "📈", "📉", "🗓️", "⏱️", "✅", "👩‍🏫"]
 
@@ -202,21 +210,30 @@ EVAL_CSS = (
     "</style>"
 )
 
-def now_str(tz_name="Asia/Amman"):
+
+def now_str(tz_name=APP_TZ):
     return datetime.now(ZoneInfo(tz_name)).strftime("%A, %d %B %Y, %H:%M:%S")
 
+
 def today_local():
-    return datetime.now(ZoneInfo("Asia/Amman")).date()
+    return datetime.now(ZoneInfo(APP_TZ)).date()
+
+
+@st.cache_data
+def _encode_image(image_file):
+    return base64.b64encode(Path(image_file).read_bytes()).decode()
+
 
 def set_background(image_file, overlay=0.0):
     if not Path(image_file).exists():
         return
-    data = base64.b64encode(Path(image_file).read_bytes()).decode()
+    data = _encode_image(image_file)
     css = BACKGROUND_CSS.replace("__BG_DATA__", data)
     if overlay:
         grad = "linear-gradient(rgba(5, 12, 30, %s), rgba(5, 12, 30, %s)), " % (overlay, overlay)
         css = css.replace("background-image: url(", "background-image: " + grad + "url(", 1)
     st.markdown(css, unsafe_allow_html=True)
+
 
 def clock_widget():
     if not st.session_state.get("show_clock", True):
@@ -250,6 +267,7 @@ def clock_widget():
     html = html.replace("__TZ__", tz_name).replace("__LABEL__", zone_label)
     components.html(html, height=105)
 
+
 def admin_login():
     with st.sidebar:
         if st.session_state.get("is_admin"):
@@ -271,8 +289,10 @@ def admin_login():
                 else:
                     st.error("Wrong password.")
 
+
 def go_to_app():
     st.session_state.nav = "Study app"
+
 
 def render_lobby():
     st.markdown(LOBBY_CSS, unsafe_allow_html=True)
@@ -318,6 +338,7 @@ def render_lobby():
 
     st.caption("This is a prototype trained on synthetic data. It shows patterns, not guaranteed results.")
 
+
 def render_cards(names, scores, states, stage_text, pct):
     # states: 0 waiting, 1 scanning, 2 revealed, 3 best
     parts = [
@@ -348,6 +369,7 @@ def render_cards(names, scores, states, stage_text, pct):
     parts.append("</div>")
     return "".join(parts)
 
+
 def performance_level(mark):
     if mark >= 80:
         return "Excellent", "🌟", "Your habits point to a strong result. Keep what's working and stay consistent."
@@ -355,6 +377,7 @@ def performance_level(mark):
         return "Good", "👍", "There's clear room to improve. Switching to the recommended method can close part of the gap."
     else:
         return "Needs work", "💪", "The predicted marks are low. Combine the recommended method with the habit changes below, and ask a teacher or classmate for help with difficult topics."
+
 
 def exam_advice(days, best_key):
     if days < 0:
@@ -373,13 +396,16 @@ def exam_advice(days, best_key):
         text += " Add one practice test session each week alongside your recommended method."
     return text
 
+
 @st.cache_resource
 def load_files():
     model = keras.models.load_model("study_predictor.keras")
     scaler = joblib.load("scaler.pkl")
     return model, scaler
 
+
 model, scaler = load_files()
+
 
 def preprocess(d):
     numeric = scaler.transform(d[NUM])
@@ -388,9 +414,11 @@ def preprocess(d):
                 .values.astype(float))
     return np.hstack([numeric, onehot]).astype("float32")
 
+
 def predict_methods(student):
     rows = pd.DataFrame([{**student, "method": m} for m in METHODS])
     return np.clip(model.predict(preprocess(rows), verbose=0).flatten(), 0, 100)
+
 
 def build_scenarios(student):
     changes = [
@@ -405,6 +433,7 @@ def build_scenarios(student):
         if any(student[k] != v for k, v in change.items()):
             scenarios.append((label, change))
     return scenarios
+
 
 def predictive_tips(student):
     scenarios = build_scenarios(student)
@@ -423,6 +452,7 @@ def predictive_tips(student):
         gains.append((label, base_best, new_best, new_best - base_best))
     gains.sort(key=lambda g: g[3], reverse=True)
     return [g for g in gains if g[3] >= 0.5]
+
 
 def build_weekly_plan(student, results, days_to_exam):
     best_key = results.iloc[0]["key"]
@@ -476,22 +506,40 @@ def build_weekly_plan(student, results, days_to_exam):
         })
     return pd.DataFrame(rows)
 
-def save_history(row):
-    df_new = pd.DataFrame([row], columns=HISTORY_COLS)
-    if Path(HISTORY_FILE).exists():
-        df_new.to_csv(HISTORY_FILE, mode="a", header=False, index=False)
-    else:
-        df_new.to_csv(HISTORY_FILE, index=False)
 
 def load_history():
-    if not Path(HISTORY_FILE).exists():
+    """Return saved history with exactly HISTORY_COLS, tolerating missing or empty files."""
+    path = Path(HISTORY_FILE)
+    if not path.exists() or path.stat().st_size == 0:
         return pd.DataFrame(columns=HISTORY_COLS)
-    return pd.read_csv(HISTORY_FILE)
+    try:
+        df = pd.read_csv(path)
+    except (pd.errors.EmptyDataError, pd.errors.ParserError):
+        return pd.DataFrame(columns=HISTORY_COLS)
+    # Older files with different columns get the current layout; missing columns become empty.
+    return df.reindex(columns=HISTORY_COLS)
+
+
+def save_history(row):
+    with _history_lock:
+        path = Path(HISTORY_FILE)
+        df_new = pd.DataFrame([row], columns=HISTORY_COLS)
+        if path.exists() and path.stat().st_size > 0:
+            header = pd.read_csv(path, nrows=0).columns.tolist()
+            if header != HISTORY_COLS:
+                # Rewrite the whole file in the current layout before appending.
+                load_history().to_csv(path, index=False)
+            df_new.to_csv(path, mode="a", header=False, index=False)
+        else:
+            df_new.to_csv(path, index=False)
+
 
 def delete_student_history(student_name):
-    df = load_history()
-    df = df[df["student"] != student_name]
-    df.to_csv(HISTORY_FILE, index=False)
+    with _history_lock:
+        df = load_history()
+        df = df[df["student"] != student_name]
+        df.to_csv(HISTORY_FILE, index=False)
+
 
 def render_sidebar_features():
     with st.sidebar:
@@ -502,6 +550,7 @@ def render_sidebar_features():
             st.markdown("**What's coming next**")
             for title, text in ROADMAP_NEXT:
                 st.markdown("**🟠 " + title + "**  \n" + text)
+
 
 def render_sidebar_profiles():
     with st.sidebar:
@@ -519,6 +568,7 @@ def render_sidebar_profiles():
                         "- " + str(r["timestamp"]) + " → " + str(r["best_method"])
                         + " (" + str(r["best_mark"]) + ")"
                     )
+
 
 def render_teacher_view():
     st.markdown("<h1>👩‍🏫 Teacher view</h1>", unsafe_allow_html=True)
@@ -546,8 +596,8 @@ def render_teacher_view():
     df = history.copy()
     df["best_mark"] = pd.to_numeric(df["best_mark"], errors="coerce")
     df["worst_mark"] = pd.to_numeric(df["worst_mark"], errors="coerce")
-    df["when"] = pd.to_datetime(df["timestamp"], format="%A, %d %B %Y, %H:%M:%S", errors="coerce")
-    df = df.sort_values("when")
+    # Rows are appended in time order, so file order is chronological.
+    # This avoids parsing the locale-formatted timestamp string.
 
     latest = df.groupby("student").tail(1)
     per_student = (
@@ -582,6 +632,7 @@ def render_teacher_view():
     )
     st.dataframe(counts, hide_index=True)
 
+
 @st.cache_data
 def get_model_metrics():
     df_all = pd.read_csv("students.csv")
@@ -596,6 +647,7 @@ def get_model_metrics():
         "y_true": y_true,
         "y_pred": y_pred,
     }
+
 
 # ---------- Page setup ----------
 if "nav" not in st.session_state:
@@ -624,7 +676,7 @@ if st.session_state.nav == "Lobby":
     render_lobby()
     st.stop()
 
-set_background("background.jpg")
+set_background(APP_BG)
 
 # ---------- Teacher view (admin only) ----------
 if st.session_state.nav == "Teacher view" and IS_ADMIN:
