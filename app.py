@@ -7,6 +7,8 @@ import time
 import base64
 import math
 import hmac
+import os
+import sqlite3
 import threading
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -26,8 +28,14 @@ HISTORY_COLS = [
     "distraction", "best_method", "best_mark", "worst_method", "worst_mark",
     "exam_date", "days_to_exam",
 ]
-# Serializes reads and writes to the history file within this server process.
+# Serializes reads and writes to the history file and the database within this server process.
 _history_lock = threading.Lock()
+
+# Real-result database and retraining settings
+DB_FILE = "study_data.db"
+MODEL_FILE = "study_predictor.keras"
+MIN_NEW_ROWS = 30        # minimum saved real results before retraining is allowed
+RETRAIN_EPOCHS = 5
 
 CLOCK_ZONES = {
     "Amman (Jordan)": "Asia/Amman",
@@ -44,6 +52,7 @@ APP_TZ = "Asia/Amman"
 
 NUM = ["study_hours", "sleep_hours", "attendance", "prev_gpa", "distraction"]
 METHODS = ["practice_tests", "flashcards", "group_study", "reading_notes", "video_lectures"]
+ACTUAL_COLS = NUM + ["method", "marks"]
 
 METHOD_ADVICE = {
     "practice_tests": "Test yourself often. Answer questions from memory, then check your mistakes. Short quizzes every few days work well.",
@@ -399,7 +408,7 @@ def exam_advice(days, best_key):
 
 @st.cache_resource
 def load_files():
-    model = keras.models.load_model("study_predictor.keras")
+    model = keras.models.load_model(MODEL_FILE)
     scaler = joblib.load("scaler.pkl")
     return model, scaler
 
@@ -507,6 +516,8 @@ def build_weekly_plan(student, results, days_to_exam):
     return pd.DataFrame(rows)
 
 
+# ---------- Recommendation history (CSV) ----------
+
 def load_history():
     """Return saved history with exactly HISTORY_COLS, tolerating missing or empty files."""
     path = Path(HISTORY_FILE)
@@ -516,7 +527,6 @@ def load_history():
         df = pd.read_csv(path)
     except (pd.errors.EmptyDataError, pd.errors.ParserError):
         return pd.DataFrame(columns=HISTORY_COLS)
-    # Older files with different columns get the current layout; missing columns become empty.
     return df.reindex(columns=HISTORY_COLS)
 
 
@@ -527,7 +537,6 @@ def save_history(row):
         if path.exists() and path.stat().st_size > 0:
             header = pd.read_csv(path, nrows=0).columns.tolist()
             if header != HISTORY_COLS:
-                # Rewrite the whole file in the current layout before appending.
                 load_history().to_csv(path, index=False)
             df_new.to_csv(path, mode="a", header=False, index=False)
         else:
@@ -540,6 +549,93 @@ def delete_student_history(student_name):
         df = df[df["student"] != student_name]
         df.to_csv(HISTORY_FILE, index=False)
 
+
+# ---------- Real results database (SQLite) ----------
+
+def get_db():
+    conn = sqlite3.connect(DB_FILE, check_same_thread=False)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS actual_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT,
+            student TEXT,
+            study_hours REAL,
+            sleep_hours REAL,
+            attendance REAL,
+            prev_gpa REAL,
+            distraction REAL,
+            method TEXT,
+            marks REAL
+        )
+    """)
+    return conn
+
+
+def save_actual_result(row):
+    with _history_lock:
+        conn = get_db()
+        cols = ", ".join(row.keys())
+        placeholders = ", ".join("?" for _ in row)
+        conn.execute(
+            f"INSERT INTO actual_results ({cols}) VALUES ({placeholders})",
+            list(row.values()),
+        )
+        conn.commit()
+        conn.close()
+
+
+def load_actual_results():
+    with _history_lock:
+        conn = get_db()
+        df = pd.read_sql_query("SELECT * FROM actual_results", conn)
+        conn.close()
+    return df
+
+
+def retrain_model():
+    """Fine-tune a copy of the model on students.csv plus saved real results.
+    The new model is kept only if it is not worse on held-out real results."""
+    saved = load_actual_results()
+    if len(saved) < MIN_NEW_ROWS:
+        return False, f"Need at least {MIN_NEW_ROWS} saved real results. You have {len(saved)}."
+
+    saved = saved[ACTUAL_COLS].dropna()
+    if len(saved) < MIN_NEW_ROWS:
+        return False, f"Need at least {MIN_NEW_ROWS} complete results. You have {len(saved)}."
+
+    base = pd.read_csv("students.csv")[ACTUAL_COLS]
+
+    real_train, real_val = train_test_split(saved, test_size=0.2, random_state=42)
+    train_df = pd.concat([base, real_train], ignore_index=True)
+
+    X_val = preprocess(real_val)
+    y_val = real_val["marks"].values
+
+    old_pred = np.clip(model.predict(X_val, verbose=0).flatten(), 0, 100)
+    old_mae = mean_absolute_error(y_val, old_pred)
+
+    candidate = keras.models.load_model(MODEL_FILE)
+    candidate.fit(
+        preprocess(train_df), train_df["marks"].values,
+        epochs=RETRAIN_EPOCHS, batch_size=32, verbose=0,
+    )
+
+    new_pred = np.clip(candidate.predict(X_val, verbose=0).flatten(), 0, 100)
+    new_mae = mean_absolute_error(y_val, new_pred)
+
+    if new_mae > old_mae:
+        return False, (f"New model was not better (MAE {new_mae:.2f} vs {old_mae:.2f}). "
+                       "Kept the current model.")
+
+    # Write to a temp file first, then replace, so the app never reads a half-written model.
+    tmp_file = MODEL_FILE + ".tmp.keras"
+    candidate.save(tmp_file)
+    os.replace(tmp_file, MODEL_FILE)
+    return True, (f"Model updated. MAE went from {old_mae:.2f} to {new_mae:.2f} "
+                  f"on {len(real_val)} held-out real results.")
+
+
+# ---------- Sidebar and teacher view ----------
 
 def render_sidebar_features():
     with st.sidebar:
@@ -570,6 +666,25 @@ def render_sidebar_profiles():
                     )
 
 
+def render_retrain():
+    st.markdown("## Retrain model")
+    n_real = len(load_actual_results())
+    st.write(f"Saved real results available for training: **{n_real}** (minimum {MIN_NEW_ROWS} needed).")
+    st.caption("Only the admin can retrain. The new model replaces the current one only if it performs at least as well.")
+    if st.button("Retrain model with saved results"):
+        with st.spinner("Retraining. This may take a while..."):
+            ok, msg = retrain_model()
+        if ok:
+            load_files.clear()        # drop the cached old model
+            get_model_metrics.clear() # drop cached evaluation metrics
+            st.session_state["retrain_msg"] = msg
+            st.rerun()
+        else:
+            st.warning(msg)
+    if "retrain_msg" in st.session_state:
+        st.success(st.session_state.pop("retrain_msg"))
+
+
 def render_teacher_view():
     st.markdown("<h1>👩‍🏫 Teacher view</h1>", unsafe_allow_html=True)
     st.write("All users who have saved results. Only the admin sees this page.")
@@ -590,6 +705,8 @@ def render_teacher_view():
     else:
         st.info("No users have saved results yet.")
 
+    render_retrain()
+
     if history.empty:
         return
 
@@ -597,7 +714,6 @@ def render_teacher_view():
     df["best_mark"] = pd.to_numeric(df["best_mark"], errors="coerce")
     df["worst_mark"] = pd.to_numeric(df["worst_mark"], errors="coerce")
     # Rows are appended in time order, so file order is chronological.
-    # This avoids parsing the locale-formatted timestamp string.
 
     latest = df.groupby("student").tail(1)
     per_student = (
@@ -817,6 +933,41 @@ if st.button("Recommend a study method", type="primary"):
         "days_to_exam": days_to_exam,
     })
     st.success("Saved to history.")
+
+    # Remember this recommendation so the real-result form (outside this block) can use it.
+    st.session_state["last_rec"] = {
+        "names": names,
+        "student_name": student_name,
+        "inputs": {
+            "study_hours": study_hours,
+            "sleep_hours": sleep_hours,
+            "attendance": attendance,
+            "prev_gpa": prev_gpa,
+            "distraction": distraction,
+        },
+    }
+
+# The form is outside the button block, because Streamlit reruns the script
+# when the form is submitted and st.button would then return False.
+last_rec = st.session_state.get("last_rec")
+if last_rec:
+    st.markdown("### Record your real result")
+    st.caption("After your exam, enter your actual mark. This helps the model learn.")
+    with st.form("actual_result_form"):
+        used_method = st.selectbox("Which method did you mainly use?", last_rec["names"])
+        actual_mark = st.number_input("Your actual exam mark (0-100)", 0.0, 100.0, 70.0, 0.5)
+        submitted = st.form_submit_button("Save my real result")
+    if submitted:
+        method_key = METHODS[last_rec["names"].index(used_method)]
+        save_actual_result({
+            "created_at": now_str(),
+            "student": last_rec["student_name"],
+            **last_rec["inputs"],
+            "method": method_key,
+            "marks": float(actual_mark),
+        })
+        st.session_state["last_rec"] = None  # prevents duplicate saves from the same recommendation
+        st.success("Real result saved. Thank you!")
 
 st.markdown("## Study history")
 
