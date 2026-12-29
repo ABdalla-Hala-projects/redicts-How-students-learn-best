@@ -824,11 +824,37 @@ with col1:
         value=10,
         step=1,
     )
-    sleep_hours = st.slider("Sleep hours per night", 4.0, 10.0, 7.0, 0.5)
-    attendance = st.slider("Attendance (%)", 50, 100, 80)
+    sleep_hours = st.number_input(
+        "Sleep hours per night",
+        min_value=4.0,
+        max_value=10.0,
+        value=7.0,
+        step=0.5,
+        format="%.1f",
+    )
+    attendance = st.number_input(
+        "Attendance (%)",
+        min_value=50,
+        max_value=100,
+        value=80,
+        step=1,
+    )
 with col2:
-    prev_gpa = st.slider("Previous GPA", 1.5, 4.0, 3.0, 0.1)
-    distraction = st.slider("Distraction level (0 = none, 10 = very high)", 0, 10, 5)
+    prev_gpa = st.number_input(
+        "Previous GPA",
+        min_value=1.5,
+        max_value=4.0,
+        value=3.0,
+        step=0.1,
+        format="%.1f",
+    )
+    distraction = st.number_input(
+        "Distraction level (0 = none, 10 = very high)",
+        min_value=0,
+        max_value=10,
+        value=5,
+        step=1,
+    )
 
 exam_date = st.date_input("Exam date", value=today_local() + timedelta(days=30))
 days_to_exam = (exam_date - today_local()).days
