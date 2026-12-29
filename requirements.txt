@@ -1,7 +1,6 @@
 streamlit
-tensorflow>=2.16,<2.19
-numpy>=1.26,<2.0
-pandas
+tensorflow
 scikit-learn
+pandas
+numpy
 joblib
-tzdata
