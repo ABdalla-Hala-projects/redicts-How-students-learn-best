@@ -16,16 +16,16 @@
 
 ## 📌 Table of Contents
 
-- [Overview](#-overview)
-- [Key Features](#-key-features)
-- [Model Performance](#-model-performance)
-- [Dataset Description](#-dataset-description)
-- [Tech Stack](#-tech-stack)
-- [Project Structure](#-project-structure)
-- [System Workflow & Preprocessing](#-system-workflow--preprocessing)
-- [Installation & Local Usage](#-installation--local-usage)
-- [Limitations & Future Work](#-limitations--future-work)
-- [Author](#-author)
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [Model Performance](#model-performance)
+- [Dataset Description](#dataset-description)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [System Workflow & Preprocessing](#system-workflow--preprocessing)
+- [Installation & Local Usage](#installation--local-usage)
+- [Limitations & Future Work](#limitations--future-work)
+- [Author](#author)
 
 ---
 
@@ -33,7 +33,7 @@
 
 **Study Smarter** combines an **Artificial Neural Network (ANN)** regression model with an interactive **Streamlit** dashboard. Instead of giving generic study advice, the app evaluates a student's habits (study hours, sleep, attendance, previous GPA, and distraction level) across **five different study methods**, predicts the expected mark for each, and recommends the method most likely to maximize performance.
 
-It also runs **"what-if" habit simulations** to show exactly how much a student's predicted mark can improve by sleeping closer to 8 hours, reducing distractions, or adding study hours.
+It also runs **"what-if" habit simulations** to show how much a student's predicted mark can improve by sleeping closer to 8 hours, reducing distractions, or adding study hours.
 
 ---
 
