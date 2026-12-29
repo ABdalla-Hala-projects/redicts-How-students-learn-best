@@ -14,26 +14,6 @@
 
 ---
 
-## 📌 Table of Contents
-
-- [About The Project](#about-the-project)
-- [Project Objectives](#project-objectives)
-- [Key Features](#key-features)
-- [Dataset Description](#dataset-description)
-- [Learning Methods](#learning-methods)
-- [System Workflow & Preprocessing](#system-workflow--preprocessing)
-- [Model Evaluation & Results](#model-evaluation--results)
-- [Application Architecture & Core Functions](#application-architecture--core-functions)
-- [Tech Stack](#tech-stack)
-- [Project Structure](#project-structure)
-- [Installation & Local Usage](#installation--local-usage)
-- [Deployment Notes (Streamlit Cloud)](#deployment-notes-streamlit-cloud)
-- [Limitations](#limitations)
-- [Future Improvements](#future-improvements)
-- [Author](#author)
-
----
-
 ## 📖 About The Project
 
 **Study Smarter (Predicting How Students Learn Best)** is a Machine Learning and Deep Learning project that uses an **Artificial Neural Network (ANN)** regression model built with TensorFlow and Keras to estimate students' academic marks based on their study habits, academic background, and chosen learning method.
@@ -170,7 +150,7 @@ redicts-how-students-learn-best/
 ├── study_predictor.keras    # Trained Keras neural network model
 ├── scaler.pkl               # Saved feature scaler (joblib)
 ├── students.csv             # Synthetic dataset (3,000 records)
-├── history.csv              # Saved recommendation history (auto-created)
+├── history.csv              # Saved recommendation history (auto-generated)
 ├── background.jpg           # Study app background image
 ├── lobby_bg.jpg             # Landing/lobby background image
 ├── requirements.txt         # Python dependencies
